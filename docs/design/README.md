@@ -30,6 +30,8 @@
 
 ### 标志与动效
 
+界面中的英文项目名写作 **TANKEI**，小写例外见[项目命名与文字标识](../../assets/brand/README.md#项目命名与文字标识)。文字 Logo 由项目所有者后续提供，现阶段使用普通文本展示名称，不在 TK 图形中添加文字。
+
 本人确认的 [TK 母版](../../assets/brand/00-master/TANKEI-original.svg) 保持轮廓和比例，不重描、不拉伸。原配石墨黑 `#242424` 和暖白 `#F5F3EE` 已适合两种主题，标志本身不染色、不发光。详见[品牌包说明](../../assets/brand/README.md)和[图标总览](../../assets/brand/preview.png)。
 
 - **网页**使用[自适应紧凑版](../../assets/brand/03-web/tankei-web-auto-theme.svg)。工程页与四个本地工具直接内嵌，不读取外部资源。
