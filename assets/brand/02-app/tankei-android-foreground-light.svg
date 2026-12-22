@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="TANKEI">
+
+
+
+<g transform="translate(512 512) scale(0.75) translate(-512 -512)"><g class="mark" fill="#242424" transform="translate(512 538) scale(1.54) translate(-391 -373)">
+<path d="M 253 210 H 594 Q 606 210 600 221 L 548 291 Q 539 303 524 303 H 465 Q 457 303 452 310 L 289 531 Q 283 539 274 535 Q 268 533 268 523 V 420 Q 268 409 277 398 L 353 303 H 184 Q 173 303 180 293 L 228 225 Q 239 210 253 210 Z"/>
+<path d="M 464 359 Q 468 355 472 361 L 576 517 Q 580 526 570 526 H 453 Q 446 526 442 520 L 399 460 Q 394 453 400 445 L 464 359 Z"/>
+</g></g>
+</svg>

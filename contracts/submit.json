@@ -1,0 +1,18 @@
+{
+  "operation": "POST /v1/tasks",
+  "status": "proposal",
+  "scope": "offline-minimal",
+  "required": ["request_id", "thread_ref", "goal"],
+  "cases": [
+    {"name":"首次接收","caller":"demo-a","body":{"request_id":"r1","thread_ref":"thread-1","goal":"读取测试计算器结果"},"expect":[201,"task-1",1]},
+    {"name":"响应丢失后换字段顺序重试","caller":"demo-a","body":{"thread_ref":"thread-1","goal":"读取测试计算器结果","request_id":"r1"},"expect":[200,"task-1",1]},
+    {"name":"同号改内容","caller":"demo-a","body":{"request_id":"r1","thread_ref":"thread-1","goal":"新的任务"},"expect":[409,"conflict"]},
+    {"name":"同号改为另一个可见会话","caller":"demo-a","body":{"request_id":"r1","thread_ref":"thread-2","goal":"读取测试计算器结果"},"expect":[409,"conflict"]},
+    {"name":"非配对来源","caller":"unknown","body":{"request_id":"r1","thread_ref":"thread-1","goal":"读取测试计算器结果"},"expect":[403,"denied"]},
+    {"name":"跨会话访问","caller":"demo-b","body":{"request_id":"r1","thread_ref":"thread-1","goal":"读取测试计算器结果"},"expect":[403,"denied"]},
+    {"name":"正文声明身份","caller":"demo-a","body":{"request_id":"r2","thread_ref":"thread-1","goal":"测试","source":"demo-b"},"expect":[400,"invalid"]},
+    {"name":"空目标","caller":"demo-a","body":{"request_id":"r2","thread_ref":"thread-1","goal":"  "},"expect":[400,"invalid"]},
+    {"name":"另一来源同号独立","caller":"demo-b","body":{"request_id":"r1","thread_ref":"thread-3","goal":"读取测试计算器结果"},"expect":[201,"task-2",1]},
+    {"name":"关闭受理后不返回旧数据","caller":"demo-a","frozen":true,"body":{"request_id":"r1","thread_ref":"thread-1","goal":"读取测试计算器结果"},"expect":[403,"denied"]}
+  ]
+}

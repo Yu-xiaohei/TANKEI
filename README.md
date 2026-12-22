@@ -1,0 +1,25 @@
+# TANKEI · 碳壳
+
+碳壳是供本人自用的多端个人助理系统。目标是从 Muse 发出任务，在明确的权限和预算内调用工具，必要时使用一台受控 Android 手机，把可核实的结果带回原会话。不是共享在线服务。
+
+**当前：工程准备完成，[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)已上线。** 网站只展示开发状态和经过审核的进度快照。产品开发待开始，尚无正式应用、可连接的后端或应用发布版本。旧预览只供设计对照。
+
+| 我要做什么 | 入口 |
+|---|---|
+| 看进度、阻塞和验收安排 | [公开进度快照](https://dev.tankei.yunobase.com/progress/) · [本地进度页](docs/work/index.html) · [任务源文件](docs/work/tasks.json) |
+| 了解首版范围和实际交付 | [阶段与风险](docs/development/scope.md) · [版本日志](docs/版本日志.md) |
+| 第一次运行 | [快速开始](docs/development/quickstart.md) · [工程自检记录](docs/quality/preparation.md) |
+| 准备第一块界面 | [设计基线](docs/design/README.md) · [首个实施计划](docs/plans/2026-12-22-design-baseline.md) |
+| 使用碳壳 Logo | [品牌资源](assets/brand/README.md) · [图标总览](assets/brand/preview.png) · [动效预览](assets/brand/06-motion-v2/tankei-motion-v2-preview.html) |
+| 理解任务如何流转 | [工程地图](docs/architecture/map.md) · [接收任务的功能卡](docs/features/task-receipt/README.md) |
+| 找文档、测试或协作规则 | [文档导航](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [安全边界](SECURITY.md) |
+
+在项目根目录，用已核验的 Node.js 24 执行：
+
+```powershell
+node scripts/prepare.mjs
+```
+
+无需安装额外依赖、登录账号或连接外部服务。自检结果显示在终端；进度页展示任务清单的只读快照，不会因执行自检而自动改变任务状态。自检通过只说明工程资料和离线约定一致，不计作真实设备、模型或数据库联调。
+
+**[公开仓库](https://github.com/Yu-xiaohei/tankei)仅收录经审查的工程资料。** 项目未授予开源或再分发许可，第三方材料遵循各自的许可。提交前逐项检查差异，不上传私人记录、运行配置、原始附件及历史预览。

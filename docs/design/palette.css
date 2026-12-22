@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light;
+  --bg: #f5f5f5;
+  --paper: #ffffff;
+  --ink: #202020;
+  --muted: #606060;
+  --line: #dcdcdc;
+  --bar: #e8e8e8;
+  --accent: #74b9ff;
+  --accent-hover: #94c9ff;
+  --on-accent: #111111;
+  --action-text: #195996;
+  --soft: #e5f2ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #141414;
+    --paper: #222222;
+    --ink: #f4f4f4;
+    --muted: #bcbcbc;
+    --line: #434343;
+    --bar: #353535;
+    --accent: #74b9ff;
+    --accent-hover: #94c9ff;
+    --on-accent: #111111;
+    --action-text: #a6d2ff;
+    --soft: #20354a;
+  }
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    html .frost {
+      background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
+        color-mix(in srgb, var(--paper) 89%, transparent);
+      backdrop-filter: blur(16px) saturate(65%);
+    }
+  }
+}
+@media (forced-colors: active) {
+  html .frost { background: Canvas; backdrop-filter: none; }
+}
