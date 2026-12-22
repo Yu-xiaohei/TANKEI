@@ -35,7 +35,7 @@ time{margin-left:auto}
 .themes{display:flex;gap:2px;margin:0;padding:3px;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .themes label{position:relative;display:grid;cursor:pointer}
 .themes input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer}
-.themes svg{width:36px;height:34px;padding:8px 9px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--muted);border-radius:5px}
+.themes svg{width:48px;height:48px;padding:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--muted);border-radius:5px}
 .themes label:hover svg{background:var(--bar);color:var(--ink)}
 .themes input:checked+svg{color:var(--action-text);background:var(--paper);box-shadow:0 1px 3px #0002,inset 0 -2px var(--accent)}
 .themes input:focus-visible+svg{outline:2px solid var(--action-text);outline-offset:1px}
@@ -43,21 +43,23 @@ time{margin-left:auto}
 .muted,time,.counts,.meta{font-size:13px;color:var(--muted)}
 h1,h2,p{margin:0}h1{font-size:29px}h2{font-size:18px}
 .intro{padding:32px 0 24px}.intro p{color:var(--muted);margin-top:4px}
-.stat{gap:22px}.stat div{display:grid;gap:2px}.stat b{font-size:24px;line-height:1.2}
-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:35px}
-button,input,select{background:var(--paper);color:inherit;font:inherit;min-width:0;border:1px solid var(--line);border-radius:6px;padding:8px 12px}
-button,select,summary{cursor:pointer}
+.stat{gap:22px;flex-wrap:wrap}.stat div{display:grid;gap:2px}.stat b{font-size:20px;line-height:1.2}
+nav{display:grid;grid-template-columns:repeat(5,1fr);margin-bottom:28px;border-bottom:1px solid var(--line)}
+button,input,select{background:var(--paper);color:inherit;font:inherit;min-width:0;min-height:48px;border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+button,select,summary{cursor:pointer}a{color:var(--action-text);text-underline-offset:3px}
 button:hover,select:hover{border-color:var(--accent)}
-button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--action-text);outline-offset:2px}
-nav button{padding:14px;text-align:left}
-nav button[aria-pressed=true]{background:var(--soft);border-color:var(--action-text);color:var(--action-text)}
-.step{font-size:14px;font-weight:600;gap:4px}
-progress{appearance:none;width:100%;height:5px;border:0;display:block;background:var(--bar);color:var(--accent);margin-top:14px;border-radius:4px;overflow:hidden}
-progress::-webkit-progress-bar{background:var(--bar)}progress::-webkit-progress-value{background:var(--accent)}progress::-moz-progress-bar{background:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--action-text);outline-offset:2px}
+nav a{padding:13px 15px;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;min-width:0;min-height:48px}
+nav a:hover{background:var(--paper);color:var(--ink)}
+nav a[aria-current]{background:var(--soft);border-color:var(--action-text);color:var(--action-text)}
+.step{font-size:15px;font-weight:600;gap:4px;flex-wrap:wrap}
+.step b{font-size:18px}.step small{font-weight:400;font-size:14px}
+.gates{display:flex;flex-wrap:wrap;gap:10px 24px;padding-bottom:18px;font-size:14px}
+.gates:empty{display:none}
 .summary{padding-bottom:14px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
-.controls{gap:8px;flex-wrap:wrap;font-size:14px}input{width:220px}
+.controls{gap:8px;flex-wrap:wrap;font-size:14px}input{width:235px}
 details{border-bottom:1px solid var(--line)}
-summary,.columns{display:grid;grid-template-columns:68px minmax(140px,1fr) 128px 112px 96px 14px;gap:12px;align-items:center;padding:14px 10px;list-style:none}
+summary,.columns{display:grid;grid-template-columns:82px minmax(140px,1fr) 150px 112px 108px 14px;gap:12px;align-items:center;padding:14px 10px;list-style:none}
 summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:7px;height:7px;justify-self:center;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 details[open] summary::after{transform:rotate(225deg)}
@@ -66,24 +68,28 @@ details[open],summary:hover{background:var(--paper)}
 .id{font:14px Consolas,monospace;color:var(--muted)}
 .title{font-weight:600;overflow-wrap:anywhere}.owner{font-size:14px;color:var(--muted)}
 .state{font-size:13px;font-weight:600;color:var(--muted)}
-.done,.active{color:var(--action-text)}.ready,.review,.blocked{color:var(--ink)}.blocked{font-weight:800}
+.done,.active{color:var(--action-text)}.ready,.review,.blocked,.failed{color:var(--ink)}.blocked,.failed{font-weight:800}
 .ready::before,.review::before{content:"";display:inline-block;height:11px;width:3px;background:var(--accent);margin-right:6px}
-.info{border-left:3px solid var(--accent);margin:6px 16px 18px 90px;padding:2px 16px;display:grid;gap:6px;overflow-wrap:anywhere}
+.info{border-left:3px solid var(--accent);margin:6px 16px 18px 104px;padding:2px 16px;display:grid;gap:6px;overflow-wrap:anywhere}
+.related{display:flex;gap:0 16px;flex-wrap:wrap}.related a,.gates a{display:inline-flex;align-items:center;min-height:48px;font-size:14px}
+.related a:hover{text-decoration-thickness:2px}
 .empty{padding:48px 0;text-align:center;color:var(--muted)}
 footer{padding:24px 0 40px;color:var(--muted);font-size:13px}
 @media(max-width:850px){
-main,header>div{padding-inline:20px}nav{display:flex;flex-wrap:wrap;gap:6px}nav button{flex:1 1 145px;padding:10px}
-summary,.columns{grid-template-columns:52px minmax(100px,1fr) 100px 80px 74px 10px;gap:8px}.info{margin-left:68px}
+main,header>div{padding-inline:20px}nav a{padding:10px}.step{flex-direction:column;align-items:flex-start}
+summary,.columns{grid-template-columns:70px minmax(90px,1fr) 116px 80px 82px 10px;gap:8px}.info{margin-left:88px}
 .intro{align-items:flex-start;flex-direction:column}.stat{gap:36px}.stat div{display:flex;align-items:baseline;gap:8px}
 }
 @media(max-width:630px){
 main,header>div{padding-inline:16px}header>div{min-height:56px}.brand{font-size:14px;gap:8px}.tk-logo{width:26px;height:26px}
-.themes svg{width:44px;height:44px;padding:12px}
 .intro{padding:20px 0}h1{font-size:23px}.intro p{font-size:14px}.stat{gap:20px}.stat b{font-size:20px}
-nav{margin-bottom:22px;display:grid;grid-template-columns:repeat(2,1fr)}nav button:last-child{grid-column:1/-1}
-.step{font-size:13px}progress{margin-top:7px;height:4px}.columns{display:none}
-.controls{width:100%;display:grid;grid-template-columns:1fr 1fr}.controls input{width:100%;grid-column:1/-1}
-input,select,button{min-height:44px;font-size:16px}
+nav{margin-bottom:18px;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px}
+nav a:first-child{grid-column:1/-1}nav a{padding:9px 6px}
+.step{font-size:14px;flex-direction:row;align-items:center}.step b{font-size:16px}.step small{font-size:13px}
+.columns{display:none}
+.controls{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px}.controls input{width:100%;grid-column:1/-1}
+select,button{padding-inline:6px}
+input,select,button{font-size:16px}
 summary{grid-template-columns:1fr auto 12px;gap:6px 10px;padding:12px 0}
 .id{grid-column:1;grid-row:1;font-size:12px}.title{grid-column:1/3;grid-row:2}.state{grid-column:2;grid-row:1}
 .owner{grid-column:1;grid-row:3;font-size:13px}.wait{grid-column:2;grid-row:3;text-align:right}
@@ -93,6 +99,8 @@ summary::after{grid-column:3;grid-row:2}.info{margin:8px 0 15px;padding:0 10px;f
 header>div{display:grid;grid-template-columns:1fr auto;gap:0 6px;padding-block:7px}
 time{margin:0 0 0 34px;font-size:12px}
 .themes{grid-column:2;grid-row:1/3}
+.controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+.controls button{grid-column:1/-1}
 }
 </style>
 <header class="frost"><div>
@@ -130,24 +138,28 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 -->
 <main>
   <div class="intro"><div><h1>工程进度</h1><p id="next"></p></div><div class="stat" id="stats"></div></div>
-  <nav aria-label="按阶段筛选"></nav>
+  <nav aria-label="工程清单"></nav>
   <section>
+    <div id="gates" class="gates"></div>
     <div class="summary">
-      <h2>任务清单 <span class="counts" aria-live="polite" id="count"></span></h2>
+      <h2><span id="heading"></span> <span class="counts" aria-live="polite" id="count"></span></h2>
       <div class="controls">
         <input id="query" type="search" aria-label="搜索任务" placeholder="搜索任务、编号、版本或负责人">
+        <select id="phase" aria-label="工作阶段"><option value="">所有阶段</option></select>
         <select id="status" aria-label="任务状态"><option value="">所有状态</option></select>
         <button id="reset">清除筛选</button>
       </div>
     </div>
-    <div class="columns" aria-hidden="true"><span>编号</span><span>任务</span><span>负责人</span><span>前置项</span><span>状态</span></div>
+    <div class="columns" aria-hidden="true"><span>编号</span><span>内容</span><span id="context"></span><span id="parent"></span><span>状态</span></div>
     <div id="list"></div>
   </section>
-  <footer>本地只读快照 · 准备项不计入产品验收</footer>
+  <footer>本地只读快照 · 分项统计，不合计为产品完成率</footer>
 </main>
 <script>
 const {updated,stages,tasks} = /*TASK_DATA*/;
-const labels = {ready:'可开始',active:'进行中',waiting:'待前置',blocked:'受阻',review:'待本人验收',done:'已完成'};
+const views = {tasks:'工作节点',.../*LISTS*/};
+history.scrollRestoration = 'manual';
+const labels = {ready:'可开始',active:'进行中',waiting:'待前置',blocked:'受阻',failed:'未通过',review:'待本人确认',done:'已完成'};
 const $ = s => document.querySelector(s);
 $('.themes input[value="' + initialTheme + '"]').checked = true;
 $('.themes').onchange = event => {
@@ -161,53 +173,117 @@ function el(tag,text,cls) {
   if (cls) x.className = cls;
   return x;
 }
-const count = (items,state) => items.filter(t => t.state === state).length;
+const rows = tasks.flatMap(t => t.items);
+const byId = new Map([...tasks,...rows].map(t => [t.id,t]));
+const gates = ['A-14','B-08','C-05','R-01','R-02'].map(id => byId.get(id));
+const done = items => items.filter(t => t.state === 'done').length;
+function result(t) {
+  if (t.state !== 'done') return labels[t.state];
+  if (t.type) return t.type === 'development' ? '已实现' : '已通过';
+  return t.review ? '本人已确认' : '已完成';
+}
+function link(t,text) {
+  const a = el('a',text);
+  a.href = '#' + t.id;
+  return a;
+}
 $('time').textContent = updated;
-const next = tasks.find(t => t.state === 'review') || tasks.find(t => t.state === 'active') || tasks.find(t => t.state === 'ready');
-$('#next').textContent = next ? `${labels[next.state]}：${next.id}  ${next.title}` : '当前无可直接开始的任务';
-for (const [label,value] of [['可开始',count(tasks,'ready')],['受阻',count(tasks,'blocked')],['待本人验收',count(tasks,'review')]]) {
+const next = ['blocked','review','active','ready'].map(state => tasks.find(t => t.state === state)).find(Boolean);
+if (next) $('#next').append(`${result(next)}：`,link(next,`${next.id} ${next.title}`),next.id === 'A-02' ? ' · 离线体验' : '');
+else $('#next').textContent = '当前无可直接开始的任务';
+for (const [label,value] of [['阶段验收',`${done(gates.slice(0,3))} / 3`],['首发审核',result(gates.at(-1))]]) {
   const row = el('div');
   row.append(el('b',String(value)),el('span',label,'muted'));
   $('#stats').append(row);
 }
-for (const [key,label] of Object.entries(labels)) $('#status').add(new Option(label,key));
-let phase = '';
-for (const [id,name] of Object.entries(stages)) {
-  const subset = tasks.filter(t => t.id.startsWith(id));
-  const done = count(subset,'done');
-  const button = el('button'), step = el('div','','step'), bar = el('progress');
-  button.dataset.phase = id;
-  bar.max = subset.length; bar.value = done; bar.setAttribute('aria-hidden','true');
-  step.append(el('span',`${id} · ${name}`),el('span',`${done}/${subset.length}`,'counts'));
-  button.append(step,bar);
-  button.onclick = () => { phase = phase === id ? '' : id; draw(); };
-  $('nav').append(button);
+const groups = {tasks};
+for (const [id,name] of Object.entries(views)) {
+  const subset = groups[id] ??= rows.filter(t => t.type === id).sort((a,b) => a.id.localeCompare(b.id,'en',{numeric:true}));
+  const a = link({id},'');
+  a.className = 'step';
+  const number = el('b',id === 'tasks' ? String(subset.length) : String(done(subset)));
+  number.append(el('small',id === 'tasks' ? ' 项' : ` / ${subset.length}`));
+  a.append(el('span',name),number);
+  $('nav').append(a);
 }
+let view;
+const workId = t => t.task || t.id;
 function draw() {
-  const status = $('#status').value, q = $('#query').value.toLowerCase().trim();
-  for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed',String(b.dataset.phase === phase));
-  const shown = tasks.filter(t => t.id.startsWith(phase) && (!status || t.state === status) &&
-    [t.id,t.title,t.owner,t.check,t.version].join(' ').toLowerCase().includes(q));
-  $('#count').textContent = `${shown.length} / ${tasks.length}`;
+  const status = $('#status').value, phase = $('#phase').value, q = $('#query').value.toLowerCase().trim();
+  const shown = groups[view].filter(t => workId(t).startsWith(phase) && (!status || t.state === status) &&
+    [t.id,t.task,t.title,t.owner,t.mode,t.check,t.version].join(' ').toLowerCase().includes(q));
+  $('#count').textContent = `${phase || status || q ? '筛选出' : '共'} ${shown.length} 项`;
   const list = $('#list');
   list.replaceChildren();
   if (!shown.length) list.append(el('p','没有匹配的任务','empty'));
   for (const t of shown) {
     const d = el('details'), row = el('summary'), info = el('div','','info');
     const need = t.needs.length > 1 ? `${t.needs.length} 项` : t.needs[0];
-    const accepted = t.state === 'done' && t.review;
-    row.append(el('span',t.id,'id'),el('span',t.title,'title'),el('span',t.owner,'owner'),
-      el('span',need ? `依赖 ${need}` : '无前置项','muted wait'),el('span',accepted ? '已验收' : labels[t.state],`state ${t.state}`));
-    info.append(el('p',`验收条件：${t.check}`),el('p',`前置项：${t.needs.join('、') || '无'}　版本：${t.version}`,'meta'));
-    const result = {done:accepted ? '本人验收通过' : '工程自检通过',review:'已提交，待本人验收',blocked:'受阻',active:'待验证'}[t.state] || '未测';
-    info.append(el('p',`验证：${result}${t.review && !accepted && t.state !== 'review' ? '，需本人验收' : ''}`,'meta'));
+    d.dataset.id = t.id;
+    row.id = t.id;
+    row.append(el('span',t.id,'id'),el('span',t.title,'title'),el('span',t.mode || t.owner,'owner'),
+      el('span',t.task || (need ? `依赖 ${need}` : '无前置项'),'muted wait'),el('span',result(t),`state ${t.state}`));
+    info.append(el('p',t.check),el('p',`${stages[workId(t)[0]]} · ${t.owner} · ${t.version}${t.review && t.state !== 'done' ? ' · 需本人确认' : ''}`,'meta'));
     if (t.waiting.length) info.append(el('p',`尚未完成：${t.waiting.join('、')}`,'meta'));
     if (t.blocker) info.append(el('p',`阻塞：${t.blocker}`,'blocked'));
+    function related(label,items) {
+      if (!items.length) return;
+      const links = el('div','','related');
+      for (const item of items) links.append(link(item,`${item.id} ${item.title} · ${result(item)}`));
+      info.append(el('p',label,'meta'),links);
+    }
+    if (t.task) related('所属节点',[byId.get(t.task)]);
+    related('前置项',t.needs.map(id => byId.get(id)));
+    if (t.items) {
+      for (const [key,name] of Object.entries(views)) related(name,t.items.filter(r => r.type === key));
+      related('后续核验',rows.filter(r => r.task !== t.id && r.needs.some(id => byId.get(id).task === t.id)));
+    } else related('后续核验',rows.filter(r => r.needs.includes(t.id)));
     d.append(row,info); list.append(d);
   }
 }
-$('#query').oninput = $('#status').onchange = draw;
-$('#reset').onclick = () => { phase = ''; $('#query').value = $('#status').value = ''; draw(); };
-draw();
+function route() {
+  const hash = location.hash.slice(1);
+  const selected = byId.get(hash);
+  view = selected?.type || (Object.hasOwn(views,hash) ? hash : 'tasks');
+  const overview = view === 'tasks';
+  for (const a of document.querySelectorAll('nav a')) {
+    if (a.hash === '#' + view) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  }
+  $('#heading').textContent = views[view];
+  $('#context').textContent = overview ? '负责人' : '验证环境';
+  $('#parent').textContent = overview ? '前置项' : '工作号';
+  $('#gates').replaceChildren();
+  if (view === 'acceptance') gates.forEach((g,i) => $('#gates').append(link(g,
+    `${['A 阶段','B 阶段','C 阶段','首发验证','首发审核'][i]} · ${result(g)}`)));
+  $('#phase').length = $('#status').length = 1;
+  for (const [key,name] of Object.entries(stages)) {
+    const subset = groups[view].filter(t => workId(t).startsWith(key));
+    if (subset.length) $('#phase').add(new Option(`${key} · ${name} (${done(subset)}/${subset.length})`,key));
+  }
+  for (const [key,label] of Object.entries(labels)) {
+    if (overview ? key === 'failed' : key === 'review') continue;
+    $('#status').add(new Option(key === 'done' && !overview ? (view === 'development' ? '已实现' : '已通过') : label,key));
+  }
+  $('#query').value = $('#status').value = $('#phase').value = '';
+  draw();
+  if (selected) {
+    const d = document.querySelector(`details[data-id="${selected.id}"]`);
+    d.open = true;
+    d.querySelector('summary').focus({preventScroll:true});
+    d.querySelector('summary').scrollIntoView({block:'start'});
+  }
+}
+$('#query').oninput = $('#status').onchange = $('#phase').onchange = draw;
+$('#reset').onclick = () => {
+  $('#query').value = $('#phase').value = $('#status').value = '';
+  draw();
+};
+document.addEventListener('click',event => {
+  const anchor = event.target.closest('a[href^="#"]');
+  if (anchor && anchor.hash === location.hash) route();
+});
+window.addEventListener('hashchange',route);
+route();
 </script>
 </html>

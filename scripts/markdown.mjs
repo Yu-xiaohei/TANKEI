@@ -37,6 +37,10 @@ export function checkMarkdown(documents, exists) {
         if (!/^(?:https?:|mailto:)/i.test(href)) links.push({file, at, href});
       }
       if (!current) continue;
+      for (const [,id] of line.matchAll(/<a id="([a-z0-9-]+)"><\/a>/g)) {
+        if (ids.has(id)) errors.push(`${at} 重复锚点：${id}`);
+        ids.add(id);
+      }
       const title = /^ {0,3}#{1,6}[ \t]+(.+)$/.exec(line)?.[1];
       if (title) {
         const slug = title.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N} _-]/gu, '').trim().replaceAll(' ', '-');

@@ -5,10 +5,11 @@
 | 读者 / 工作 | 从这里开始 | 依据和交付 |
 |---|---|---|
 | 本人查看进度 | [本地进度页](work/index.html) · [开发站进度](https://dev.tankei.yunobase.com/progress/) | [任务记录](work/tasks.json)是进度源；每个进度节点核对 Git 与开发站，公开页不展示证据正文及阻塞详情。[版本日志](版本日志.md)只记实际编号与交付 |
+| 开发与验证 | [开发任务](work/development.md) · [开发自测](work/self.md) · [集成测试](work/integration.md) · [产品验收](work/acceptance.md) | [判定规则](quality/README.md)区分模拟、真实接入、用例复核和本人整体验收。工作号 `A-02` 与用例 `A02` 不同 |
 | 新协作者 | [快速开始](development/quickstart.md) | [贡献与交接](../CONTRIBUTING.md)、[行为准则](../CODE_OF_CONDUCT.md)、[安全报告](../SECURITY.md) |
 | 判断某项能力何时做 | [范围、资源与风险](development/scope.md) | [工程地图及术语](architecture/map.md)、[架构决策](decisions/0001-local-first.md) |
 | 设计 / 客户端 | [设计语义和状态样例](design/README.md) · [跨端主题功能卡](features/theme/README.md) | [首块实施计划](plans/2026-12-22-design-baseline.md) · [A-01 验收记录](quality/a-01-theme.md) |
-| 设备状态 | [只读摘要功能卡](features/device-status/README.md) · [Web 验收页](../apps/web/alpha/status.html) | [A-02 验收记录](quality/a-02-status.md) |
+| 设备状态 | [只读摘要功能卡](features/device-status/README.md) · [Web 体验页](../apps/web/alpha/status.html) | [A-02 离线自测](quality/a-02-status.md) · [真机复验条件](work/integration.md#int-10) |
 | 品牌与动效 | [TK 母版与各端素材](../assets/brand/README.md) | [自动明暗标](../assets/brand/03-web/tankei-web-auto-theme.svg)、[动效 V2](../assets/brand/06-motion-v2/tankei-motion-v2-preview.html) |
 | 连接器 / 核心服务 | [任务接收](features/task-receipt/README.md) | [接口与数据样例](../contracts/README.md) |
 | 测试 / 发布 | [验证与放行](quality/README.md) | [准备期证据](quality/preparation.md)、[长期测试登记](agent-files.md) |
@@ -19,7 +20,7 @@
 | 核对的事实 | 修改或核对入口 | 不能据此推断 |
 |---|---|---|
 | 产品需求与授权 | 本人最新明确确认及对应章节；保留提议、示例、待实测等标记 | 架构建议、历史初稿和任务安排不构成执行许可 |
-| 进度与阻塞 | 编辑 [tasks.json](work/tasks.json)，由[工程命令](../scripts/README.md)生成进度页，按[节点同步 Git 和开发站](../CONTRIBUTING.md#进度与-git-同步) | 页面标记不能代替证据正文或本人验收；Git 推送后还须完成公网回读 |
+| 进度与阻塞 | 编辑 [tasks.json](work/tasks.json)，由[工程命令](../scripts/README.md)生成四份清单和进度页，按[节点同步 Git 和开发站](../CONTRIBUTING.md#进度与-git-同步) | 页面标记不能代替证据正文或本人验收；Git 推送后还须完成公网回读 |
 | 界面和品牌 | [设计基线](design/README.md)、[共享色表](design/palette.css)及[标志母版](../assets/brand/00-master/TANKEI-original.svg) | 已换色的本地工具不代表正式客户端已实现 |
 | 接口和行为 | [契约草案](../contracts/README.md)、样例及对应测试；实现后另核实际版本 | 离线用例不能证明服务已部署或真机可用 |
 | 版本与放行 | [版本日志](版本日志.md)、构建制品、对应环境的核验记录与本人批准 | 测试编号、文档日期和计划版号不等于发布版本 |

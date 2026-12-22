@@ -3,7 +3,9 @@
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
 | `tests/test_task_receipt.test.mjs` | 长期测试，受理、重复和隔离示例 | `node --test tests/test_task_receipt.test.mjs` | 接收协议变更一起更新；真实测试覆盖后评估替代 |
-| `tests/test_work_index.test.mjs` | 长期测试，任务依赖、验收状态及页面输出 | `node --test tests/test_work_index.test.mjs` | 随进度工具保留 |
+| `tests/test_work_index.test.mjs` | 长期测试，节点、四清单、环境、证据、验收隔离及页面输出 | `node --test tests/test_work_index.test.mjs` | 随进度工具保留 |
+| `tests/test_work_web.cjs` | 长期测试，进度页计数、筛选、主题、链接定位和响应布局 | 有 Playwright、Chrome 时执行 `node tests/test_work_web.cjs`，候选页与公网另见[工具说明](../scripts/README.md#清单字段) | 随进度工具保留 |
+| `output/playwright/test_work/test_work_web_*.png` | 本地进度页桌面、手机与跨清单定位截图 | 打开 PNG，运行上述本地浏览器测试可复现 | 保留至下一次进度页布局复测 |
 | `tests/test_markdown_structure.test.mjs` | 长期测试，标题锚点、表格列数、代码围栏和归档边界 | `node --test tests/test_markdown_structure.test.mjs` | 随文档检查规则保留 |
 | `tests/test_theme_palette.test.mjs` | 长期测试，明暗对比、中性灰阶、单强调色、标志母版路径、Alpha 斜幅及本机工具一致性 | `node --test tests/test_theme_palette.test.mjs` | 随设计规范保留 |
 | `tests/test_design_tokens.test.mjs` | 长期测试，A-01 非法输入、两端资源映射及生成物一致性 | `node --test tests/test_design_tokens.test.mjs` | 随跨端变量保留 |
@@ -31,6 +33,7 @@
 | `tools/site/verify-stage.sh` | 本机维护的发布前运维工具，不随工程分发 | 按本机北京服务器发布记录，在隔离暂存目录校验包和路由 | 与站点生成器和发布配置同步保留 |
 | `tools/site/publish-progress.sh`、`tools/site/verify-progress.mjs` | 本机进度页发布、回退及公开字段核对，不随工程分发 | 按本机发布记录先预览和检查，再切换；`node tools/site/verify-progress.mjs --online` 核对公网 | 随开发站进度同步流程保留 |
 | `output/tankei-site/tankei-static-e1714fa90b22428a.tar.gz` | 首发静态包本地回退副本，不纳入 Git | 按本机发布记录核对首发包摘要 | 本次进度更新回退窗口内保留 |
+| `output/tankei-site/tankei-static-dde8fad30e5ec08b.tar.gz` | 四清单改版前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/` | 本机静态交付包、文件校验清单和配置，不纳入 Git | `SHA256SUMS` 对照发布记录；仅允许发布清单中的页面和标志 | 当前发布留作复核；重新生成前保留需要回退的版本 |
 | `archive/checks/tmp_tagmap_mobile_20261220_004302.png` | 本机历史截图，原 `output/playwright/` 证据 | 本机查看 | 旧工具验收或替代证据确认前保留 |
 | `archive/preview-20261217/` | 只读预览基线，含旧测试、截图和构建材料 | `python -B archive/preview-20261217/verify.py` | 按原 `FILES.tsv`、`SHA256SUMS.txt` 整体管理，不批量改名或清理 |

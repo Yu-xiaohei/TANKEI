@@ -20,6 +20,13 @@ test('文档：表头、对齐行与数据行同宽，转义管道不分列', ()
   assert.throws(() => check({'a.md':'A | B\n---|---|---'}), /a\.md:2.*2 列.*3 列/);
 });
 
+test('文档：清单行可跨文件引用，不接受重复或拼错的锚点', () => {
+  const linked = {'a.md':'[对照](b.md#int-01)', 'b.md':'| <a id="int-01"></a>INT-01 |'};
+  assert.equal(check(linked).anchors,1);
+  assert.throws(() => check({...linked,'b.md':linked['b.md'].repeat(2)}), /重复锚点/);
+  assert.throws(() => check({...linked,'a.md':'[对照](b.md#int-02)'}), /锚点不存在/);
+});
+
 test('文档：不同长度的代码围栏不产生链接、标题或表格', () => {
   const example = ['````md','```','[示例](missing.md)','````','  ~~~','# 标题','| 列 |','|---|','| 多 | 列 |','  ~~~'].join('\r\n');
   assert.deepEqual(check({'a.md':example}), {total:0, anchors:0, tables:0});

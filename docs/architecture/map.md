@@ -4,7 +4,7 @@
 维护：项目开发 Agent / Codex Desktop / GPT-5 / A-02。主审：项目所有者；替补未指定。\
 核验：对照本地第二章、5.1～5.2、7.1、8.10、9.1～9.4，界面实测见 [A-01 设计基线](../quality/a-01-theme.md)和 [A-02 只读状态](../quality/a-02-status.md)。本文是导航，不取代已确认的规则。相关决定：[ADR-0001](../decisions/0001-local-first.md)。
 
-**当前可用的是工程准备工具、公开静态页与本地主题 Alpha。** [开发站工程进度](https://dev.tankei.yunobase.com/progress/)是只读快照。下文的 Core、手机端、管理端和碳哨都是目标架构，图中连线不表示已连通。旧预览只供视觉对照，不提供设备连接、鉴权或任务执行能力。
+**当前可用的是工程准备工具、公开静态页与本地主题、状态组件 Alpha。** [开发站工程进度](https://dev.tankei.yunobase.com/progress/)是只读快照。下文的 Core、手机端、管理端和碳哨都是目标架构，图中连线不表示已连通。旧预览只供视觉对照，不提供设备连接、鉴权或任务执行能力。
 
 ## 现在从哪里进入
 
@@ -21,7 +21,7 @@
 | 路径 | 用途与维护人 | 验证或生成 |
 | --- | --- | --- |
 | `scripts/`、`tests/` | 工程维护负责检查命令、进度模板和离线样例；按模块登记测试 | [工具说明](../../scripts/README.md) · [验证文件登记](../agent-files.md) |
-| `docs/work/` | 工程维护更新 `tasks.json`。`index.html` 和本机的 `reference.local.md` 均为生成物，禁止手改 | `node scripts/prepare.mjs --write` |
+| `docs/work/` | 工程维护更新 `tasks.json`。四份[开发与验证清单](../quality/README.md)、`index.html` 和本机的 `reference.local.md` 均为生成物，禁止手改 | `node scripts/prepare.mjs --write` |
 | `docs/design/`、`assets/brand/` | 界面设计维护色表和品牌引用，保留原始母版 | `node --test tests/test_theme_palette.test.mjs` |
 | `contracts/`、`docs/features/` | 核心服务维护任务提交样例和功能规格 | `node --test tests/test_task_receipt.test.mjs` |
 | `docs/architecture/`、`docs/decisions/`、`docs/plans/` | 项目开发维护系统关系、决策及实施计划；完整工作区的私有章节不随工程分发 | [文档导航](../README.md) · [协作与交接](../../CONTRIBUTING.md) |

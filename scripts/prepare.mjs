@@ -2,7 +2,7 @@ import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { renderBoard } from './work.mjs';
+import { lists, renderBoard, renderLists } from './work.mjs';
 import { reference } from './reference.mjs';
 import { theme } from './theme.mjs';
 import { checkMarkdown } from './markdown.mjs';
@@ -14,6 +14,7 @@ const write = process.argv[2] === '--write';
 if (process.argv.length > (write ? 3 : 2)) throw new Error('用法：node scripts/prepare.mjs [--write]');
 const work = JSON.parse(read('docs/work/tasks.json'));
 const outputs = new Map([
+  ...renderLists(work,root),
   ['docs/work/index.html', renderBoard(work, root,
     read('scripts/board.html').replace('/*PALETTE*/', theme))],
   // A local file:// preview cannot rely on fetch() to read its sibling JSON.
@@ -72,4 +73,6 @@ for (const [file, contents] of outputs) {
   writeFileSync(file, contents);
   console.log(`已生成 ${file}`);
 }
-console.log(`工程检查通过：${work.tasks.length} 项任务。浏览器、主控和产品联测另行验证。`);
+const counts = Object.entries(lists).map(([id,name]) =>
+  `${name} ${work[id].filter(r => r.state === 'done').length}/${work[id].length}`);
+console.log(`工程检查通过：${work.tasks.length} 个工作节点。记录：${counts.join('，')}。浏览器、主控和产品联测另行验证。`);

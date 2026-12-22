@@ -1,7 +1,13 @@
-# A-02 · 只读设备状态验收
+# A-02 · 只读设备状态组件体验
 
 2026-12-22 北京时间 · UI-STATUS-SUMMARY · 功能 `002` · `v0.1.0.0-alpha002.1.1222`\
-界面设计 / Codex Desktop / GPT-5 / A-02 · 基线 `350561c` · **两端本地自测通过，待本人验收。**
+界面设计 / Codex Desktop / GPT-5 / A-02 · 基线 `350561c` · **两端本地自测通过，待本人确认离线界面体验。**
+
+确认后仅关闭该组件工作节点。真实上报见 [INT-10](../work/integration.md#int-10)，许可、断线和接管见 [INT-11](../work/integration.md#int-11) 至 INT-15；[产品用例 A02](../work/acceptance.md#a02)另验重启恢复。
+
+- `DEV-02` · 代码交付 · `v0.1.0.0-alpha002.1.1222` · 已实现
+- `SELF-03` · 离线浏览器 · `v0.1.0.0-alpha002.1.1222` · 通过
+- `SELF-04` · Android 模拟器 · `v0.1.0.0-alpha002.1.1222` · 通过
 
 打开 [Web](../../apps/web/alpha/status.html) 或 [Android 主控](../../apps/controller/README.md)，在「模拟场景」中逐项切换。优先比较“在线，许可过期”“中断，回执缺失”“完成后离线”。确认设备能否联系、是否允许执行、任务是否有结论可以分别读清。只用[虚构样例](../../packages/design/status.json)，不代表真实设备状态。
 

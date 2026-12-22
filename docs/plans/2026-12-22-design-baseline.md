@@ -1,6 +1,6 @@
 # 碳壳首个只读组件实施计划
 
-对应[任务清单](../work/tasks.json)中的 `A-01`、`A-02`。2026-12-22：`A-01` 功能 `001` [设计基线](../quality/a-01-theme.md)已通过本人验收；`A-02` 功能 `002` [只读设备状态](../quality/a-02-status.md)已通过两端离线自测，待本人验收。由界面设计负责人实施，按[质量要求](../quality/README.md)自检后交本人分块验收。
+对应[任务清单](../work/tasks.json)中的 `A-01`、`A-02`。2026-12-22：`A-01` 功能 `001` [设计基线](../quality/a-01-theme.md)已通过本人验收；`A-02` 功能 `002` [只读设备状态](../quality/a-02-status.md)已通过两端离线自测，待本人确认离线体验。由界面设计负责人实施，按[质量要求](../quality/README.md)自检后交本人分块验收。
 
 **目标：** 让本人在主控手机与网页上区分设备是否在线、是否可执行、上一次动作有没有可确认的结果。
 
@@ -21,7 +21,7 @@
 
 ### A-02 · 状态摘要
 
-2026-12-22：[只读摘要](../features/device-status/README.md) `002.1` 已完成两端本地自测，[待本人验收](../quality/a-02-status.md)。以下为实施与复测顺序。
+2026-12-22：[只读摘要](../features/device-status/README.md) `002.1` 已完成两端本地自测，[待本人确认离线体验](../quality/a-02-status.md)。真实设备复验另见 [INT-10](../work/integration.md#int-10)。以下为实施与复测顺序。
 
 1. `A-01` 验收后，新建 `tests/test_device_summary.test.mjs` 并同步[测试登记](../agent-files.md)，逐项覆盖设计基线七组样例。先运行 `node --test tests/test_device_summary.test.mjs`，核对“在线但过期”和“失联待核对”两项失败原因。
 2. 在 `packages/design/status.json` 描述虚构输入、可见字段和状态文案。允许没有任务、状态未知及失效。检查旧响应不能覆盖新设备，授权失效不显示旧内容。
