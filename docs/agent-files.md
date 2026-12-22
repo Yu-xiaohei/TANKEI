@@ -34,6 +34,7 @@
 | `tools/site/publish-progress.sh`、`tools/site/verify-progress.mjs` | 本机进度页发布、回退及公开字段核对，不随工程分发 | 按本机发布记录先预览和检查，再切换；`node tools/site/verify-progress.mjs --online` 核对公网 | 随开发站进度同步流程保留 |
 | `output/tankei-site/tankei-static-e1714fa90b22428a.tar.gz` | 首发静态包本地回退副本，不纳入 Git | 按本机发布记录核对首发包摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/tankei-static-dde8fad30e5ec08b.tar.gz` | 四清单改版前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
+| `output/tankei-site/tankei-static-caa101544bfe15ee.tar.gz` | A-02 文字提示确认前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/` | 本机静态交付包、文件校验清单和配置，不纳入 Git | `SHA256SUMS` 对照发布记录；仅允许发布清单中的页面和标志 | 当前发布留作复核；重新生成前保留需要回退的版本 |
 | `archive/checks/tmp_tagmap_mobile_20261220_004302.png` | 本机历史截图，原 `output/playwright/` 证据 | 本机查看 | 旧工具验收或替代证据确认前保留 |
 | `archive/preview-20261217/` | 只读预览基线，含旧测试、截图和构建材料 | `python -B archive/preview-20261217/verify.py` | 按原 `FILES.tsv`、`SHA256SUMS.txt` 整体管理，不批量改名或清理 |
