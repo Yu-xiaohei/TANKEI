@@ -21,7 +21,7 @@
 
 ### A-02 · 状态摘要
 
-2026-12-22：[只读摘要](../features/device-status/README.md) `002.1` 已完成两端本地自测。2026-12-23：[仅文字提示通过](../quality/a-02-status.md)，A-03 可开始，尚未开工。真实设备复验另见 [INT-10](../work/integration.md#int-10)。以下为实施与复测顺序。
+2026-12-22：[只读摘要](../features/device-status/README.md) `002.1` 已完成两端本地自测。2026-12-23：[仅文字提示通过](../quality/a-02-status.md)，已满足 A-03 前置条件。真实设备复验另见 [INT-10](../work/integration.md#int-10)。以下为实施与复测顺序。
 
 1. `A-01` 验收后，新建 `tests/test_device_summary.test.mjs` 并同步[测试登记](../agent-files.md)，逐项覆盖设计基线七组样例。先运行 `node --test tests/test_device_summary.test.mjs`，核对“在线但过期”和“失联待核对”两项失败原因。
 2. 在 `packages/design/status.json` 描述虚构输入、可见字段和状态文案。允许没有任务、状态未知及失效。检查旧响应不能覆盖新设备，授权失效不显示旧内容。
