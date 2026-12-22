@@ -135,7 +135,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
     <div class="summary">
       <h2>任务清单 <span class="counts" aria-live="polite" id="count"></span></h2>
       <div class="controls">
-        <input id="query" type="search" aria-label="搜索任务" placeholder="搜索任务、编号或负责人">
+        <input id="query" type="search" aria-label="搜索任务" placeholder="搜索任务、编号、版本或负责人">
         <select id="status" aria-label="任务状态"><option value="">所有状态</option></select>
         <button id="reset">清除筛选</button>
       </div>
@@ -163,8 +163,8 @@ function el(tag,text,cls) {
 }
 const count = (items,state) => items.filter(t => t.state === state).length;
 $('time').textContent = updated;
-const next = tasks.find(t => t.state === 'active') || tasks.find(t => t.state === 'ready');
-$('#next').textContent = next ? `下一步：${next.id}  ${next.title}` : '当前无可直接开始的任务';
+const next = tasks.find(t => t.state === 'review') || tasks.find(t => t.state === 'active') || tasks.find(t => t.state === 'ready');
+$('#next').textContent = next ? `${labels[next.state]}：${next.id}  ${next.title}` : '当前无可直接开始的任务';
 for (const [label,value] of [['可开始',count(tasks,'ready')],['受阻',count(tasks,'blocked')],['待本人验收',count(tasks,'review')]]) {
   const row = el('div');
   row.append(el('b',String(value)),el('span',label,'muted'));
@@ -187,7 +187,7 @@ function draw() {
   const status = $('#status').value, q = $('#query').value.toLowerCase().trim();
   for (const b of document.querySelectorAll('nav button')) b.setAttribute('aria-pressed',String(b.dataset.phase === phase));
   const shown = tasks.filter(t => t.id.startsWith(phase) && (!status || t.state === status) &&
-    [t.id,t.title,t.owner,t.check].join(' ').toLowerCase().includes(q));
+    [t.id,t.title,t.owner,t.check,t.version].join(' ').toLowerCase().includes(q));
   $('#count').textContent = `${shown.length} / ${tasks.length}`;
   const list = $('#list');
   list.replaceChildren();
@@ -195,11 +195,12 @@ function draw() {
   for (const t of shown) {
     const d = el('details'), row = el('summary'), info = el('div','','info');
     const need = t.needs.length > 1 ? `${t.needs.length} 项` : t.needs[0];
+    const accepted = t.state === 'done' && t.review;
     row.append(el('span',t.id,'id'),el('span',t.title,'title'),el('span',t.owner,'owner'),
-      el('span',need ? `依赖 ${need}` : '无前置项','muted wait'),el('span',labels[t.state],`state ${t.state}`));
+      el('span',need ? `依赖 ${need}` : '无前置项','muted wait'),el('span',accepted ? '已验收' : labels[t.state],`state ${t.state}`));
     info.append(el('p',`验收条件：${t.check}`),el('p',`前置项：${t.needs.join('、') || '无'}　版本：${t.version}`,'meta'));
-    const result = {done:'通过',review:'已提交，待本人验收',blocked:'受阻',active:'待验证'}[t.state] || '未测';
-    info.append(el('p',`验证：${result}　${t.review ? '需本人验收' : '工程自检'}`,'meta'));
+    const result = {done:accepted ? '本人验收通过' : '工程自检通过',review:'已提交，待本人验收',blocked:'受阻',active:'待验证'}[t.state] || '未测';
+    info.append(el('p',`验证：${result}${t.review && !accepted && t.state !== 'review' ? '，需本人验收' : ''}`,'meta'));
     if (t.waiting.length) info.append(el('p',`尚未完成：${t.waiting.join('、')}`,'meta'));
     if (t.blocker) info.append(el('p',`阻塞：${t.blocker}`,'blocked'));
     d.append(row,info); list.append(d);

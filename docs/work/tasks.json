@@ -4,7 +4,7 @@
     {"id":"P-01","title":"资料整理与私有边界","owner":"工程维护","needs":[],"check":"逐文件核对归档、离线重建旧工具、检查 Git 排除范围","state":"done","evidence":"docs/quality/preparation.md"},
     {"id":"P-02","title":"工程入口与离线检查","owner":"工程维护","needs":["P-01"],"check":"可从根目录重建进度页；示例、清单、依赖、链接检查通过","state":"done","evidence":"docs/quality/preparation.md"},
     {"id":"A-01","title":"设计变量与明暗主题","owner":"界面设计","needs":["P-02"],"check":"主控与 Web 共用六类颜色语义、字号与间距；明暗主题强调色均为 #74b9ff，正文对比度至少 4.5:1；Alpha 启动图标右下角带小写 alpha 斜幅；纳入 B 柔雾背景淡化与 APP、Web 对照，UI 仅供参考，未定稿","review":true,"state":"done","accepted":true,"version":"v0.1.0.0-alpha001.2.1222","evidence":"docs/quality/a-01-theme.md"},
-    {"id":"A-02","title":"只读设备状态组件","owner":"界面设计","needs":["A-01"],"check":"七组状态分别验证，在线不等于可执行，断线不等于失败；手机和 Web 可读","review":true,"state":"review","version":"v0.1.0.0-alpha002.1.1222","evidence":"docs/quality/a-02-status.md"},
+    {"id":"A-02","title":"只读设备状态组件","owner":"界面设计","needs":["A-01"],"check":"主控与 Web 离线核对 7 组 9 个虚构场景：区分加载与空列表，在线不代表有执行许可，低功耗保留上报时间；断线缺回执时待核对，完成后离线保留结果；分清缺测与过期，切换、撤权或退出后丢弃迟到响应。仅展示，不控制设备","review":true,"state":"review","version":"v0.1.0.0-alpha002.1.1222","evidence":"docs/quality/a-02-status.md"},
     {"id":"A-03","title":"核心工程与隔离测试库","owner":"核心服务","needs":["A-02"],"check":"锁定运行环境；空库迁移、回退、重建，隔离账户无生产访问，配置缺失拒绝启动"},
     {"id":"A-04","title":"接收任务与重复请求","owner":"核心服务","needs":["A-03"],"check":"A01 · 同号并发只写一条任务和首事件；改内容冲突，失败整体回滚"},
     {"id":"A-05","title":"事件、回执与重启恢复","owner":"核心服务","needs":["A-04"],"check":"A02 · 三处中断后恢复，按原收件人补取，重复回执没有第二次操作"},

@@ -21,6 +21,8 @@ export function validate(work, root) {
     verify(Array.isArray(t.needs) && new Set(t.needs).size === t.needs.length, `${t.id} 前置项格式错误`);
     verify([undefined, 'done', 'active', 'blocked', 'review'].includes(t.state), `${t.id} 状态错误`);
     verify(t.review === undefined || typeof t.review === 'boolean', `${t.id} 验收标志错误`);
+    verify(t.accepted === undefined || typeof t.accepted === 'boolean', `${t.id} 验收结果须为布尔值`);
+    verify(!t.accepted || (t.review && t.state === 'done'), `${t.id} 验收通过与任务状态不符`);
     verify(t.state !== 'blocked' || t.blocker?.trim(), `${t.id} 未说明阻塞原因`);
     if (t.state === 'review' || t.state === 'done') {
       verify(/^docs\/[^\s\\]+\.md$/.test(t.evidence) && !t.evidence.includes('..') &&

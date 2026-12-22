@@ -27,6 +27,14 @@ test('工作流：不能把缺证据或未验收的任务标为完成', () => {
   assert.equal(check({...a,...done,review:true,accepted:true})[0].state,'done');
 });
 
+test('工作流：本人通过只能登记在需本人验收且已完成的任务上', () => {
+  const a = {...task('A-01'), ...done, accepted:true};
+  assert.throws(() => check({...a, review:true, state:'review'}), /验收/);
+  assert.throws(() => check(a), /验收/);
+  assert.throws(() => check({...a, review:true, state:'active', accepted:'true'}), /验收/);
+  assert.equal(check({...a, review:true, state:'review', accepted:false})[0].state,'review');
+});
+
 test('只读页面：不输出私有字段或把任务文字当页面代码', () => {
   const sample = structuredClone(work);
   sample.tasks[0].note = '私有备注样例';
