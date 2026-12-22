@@ -31,7 +31,8 @@ if (existsSync(source)) {
 
 function checkLinks() {
   const files = ['README.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','SECURITY.md','scripts/README.md',
-    'contracts/README.md','assets/brand/README.md','apps/web/README.md','apps/controller/README.md'];
+    'contracts/README.md','assets/brand/README.md','apps/web/README.md','apps/controller/README.md',
+    'services/core/README.md'];
   for (const path of readdirSync('docs', {recursive:true})) {
     if (!path.endsWith('.md') || path.startsWith(`archive${sep}notion-`) ||
         (!existsSync(source) && path.endsWith('.local.md'))) continue;
@@ -49,7 +50,10 @@ function checkExclusions() {
     '.codex-attachments/example.txt','archive/preview-20261217/README.md','tools/tag-map/index.html',
     'outputs/open-source-docs/templates.md','docs/work/reference.local.md','contracts/.env','tests/fixture.key',
     'apps/controller/local.properties','apps/controller/build/example.xml','apps/controller/.gradle/cache',
-    'apps/web/.env','packages/design/.env','output/test_a01/example.apk'];
+    'apps/web/.env','packages/design/.env','output/test_a01/example.apk',
+    'services/core/.env','services/core/.venv/pyvenv.cfg','services/core/data/PG_VERSION',
+    'services/core/tankei_core/.env','output/test_a03/pg16/package/native/bin/postgres.exe',
+    '.agent-tmp/tmp_a03_cluster_example/data/pg_hba.conf'];
   const git = args => execFileSync('git', args, {encoding:'utf8'}).trim();
   const ignored = git(['check-ignore','--no-index','--',...probes]).split(/\r?\n/);
   if (ignored.length !== probes.length) throw new Error('存在未排除的私有路径，请检查 .gitignore');

@@ -11,7 +11,7 @@
 | 设计 / 客户端 | [设计语义和状态样例](design/README.md) · [跨端主题功能卡](features/theme/README.md) | [首块实施计划](plans/2026-12-22-design-baseline.md) · [A-01 验收记录](quality/a-01-theme.md) |
 | 设备状态 | [只读摘要功能卡](features/device-status/README.md) · [Web 体验页](../apps/web/alpha/status.html) | [A-02 离线自测与文字提示确认](quality/a-02-status.md) · [真机复验条件](work/integration.md#int-10) |
 | 品牌与动效 | [TK 母版与各端素材](../assets/brand/README.md) | [自动明暗标](../assets/brand/03-web/tankei-web-auto-theme.svg)、[动效 V2](../assets/brand/06-motion-v2/tankei-motion-v2-preview.html) |
-| 连接器 / 核心服务 | [核心工程与隔离测试库](features/core/README.md) · [任务接收](features/task-receipt/README.md) | [A-03 实施计划](plans/2026-12-23-core.md) · [接口与数据样例](../contracts/README.md) |
+| 连接器 / 核心服务 | [核心工程与隔离测试库](features/core/README.md) · [任务接收](features/task-receipt/README.md) | [A-03 实施计划](plans/2026-12-23-core.md) · [实测](quality/a-03-core.md) · [运行手册](../services/core/README.md) · [接口与数据样例](../contracts/README.md) |
 | 本人集中体验 | [人工合测安排](quality/README.md#人工合测) | 同一入口、一次反馈，各模块单独结论 |
 | 测试 / 发布 | [验证与放行](quality/README.md) | [准备期证据](quality/preparation.md)、[长期测试登记](agent-files.md) |
 | 维护进度与检查工具 | [工具说明](../scripts/README.md) | [生成逻辑](../scripts/work.mjs)、[工作流测试](../tests/test_work_index.test.mjs) |

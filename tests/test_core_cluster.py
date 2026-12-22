@@ -1,0 +1,113 @@
+"""Disposable PostgreSQL 16 fixture. Never accepts an existing data directory or DSN."""
+
+import os
+import secrets
+import socket
+import subprocess
+import tempfile
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+import psycopg
+from psycopg import sql
+
+from test_core_startup import CORE, clean_env
+
+ROOT = CORE.parents[1]
+PG_BIN = ROOT / "output/test_a03/pg16/package/native/bin"
+HOST = "127.0.0.1"
+
+
+def local_port():
+    with socket.socket() as sock:
+        for _ in range(50):
+            port = 49152 + secrets.randbelow(16384)
+            try:
+                sock.bind((HOST, port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError("No free local test port")
+
+
+def connect(env, db="tankei_test"):
+    return psycopg.connect(
+        host=HOST, hostaddr=HOST, port=env["TANKEI_DB_PORT"], dbname=db,
+        user=env["TANKEI_DB_USER"], password=env["TANKEI_DB_PASSWORD"],
+        require_auth="scram-sha-256", connect_timeout=3, autocommit=True,
+    )
+
+
+def bootstrap(admin, roles, data):
+    with connect(admin, "postgres") as conn:
+        directory, version = conn.execute(
+            "SELECT current_setting('data_directory'), current_setting('server_version_num')"
+        ).fetchone()
+        if not Path(directory).samefile(data) or int(version) // 10000 != 16:
+            raise RuntimeError("Unexpected test cluster")
+        for role, settings in roles.items():
+            verifier = conn.pgconn.encrypt_password(
+                settings["TANKEI_DB_PASSWORD"].encode(), role.encode(), b"scram-sha-256"
+            ).decode()
+            conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(role), sql.Literal(verifier)))
+        conn.execute("CREATE DATABASE tankei_test")
+        conn.execute("REVOKE ALL ON DATABASE postgres, template1, tankei_test FROM PUBLIC")
+        conn.execute("GRANT CONNECT ON DATABASE tankei_test TO tankei_migrator, tankei_app")
+    with connect(admin) as conn:
+        conn.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
+        conn.execute("CREATE SCHEMA tankei AUTHORIZATION tankei_migrator")
+        conn.execute("GRANT USAGE ON SCHEMA tankei TO tankei_app")
+
+
+@contextmanager
+def cluster():
+    if any(key.upper().startswith("PG") for key in os.environ):
+        raise RuntimeError("Remove inherited PG settings before running the fixture")
+    bindir = Path(os.environ.get("TANKEI_TEST_PG_BIN", PG_BIN)).resolve(strict=True)
+    if not subprocess.check_output([bindir / "postgres", "--version"]).startswith(
+            b"postgres (PostgreSQL) 16."):
+        raise RuntimeError("PostgreSQL 16 is required")
+    base = ROOT / ".agent-tmp"
+    base.mkdir(exist_ok=True)
+    if base.resolve().parent != ROOT:
+        raise RuntimeError("Test directory must be inside the workspace")
+    prefix = datetime.now().strftime("tmp_a03_cluster_%Y%m%d_%H%M%S_")
+    with tempfile.TemporaryDirectory(dir=base, prefix=prefix) as tmp:
+        data = Path(tmp) / "data"
+        port = local_port()
+        settings = {
+            "TANKEI_ENV": "test", "TANKEI_DB_HOST": HOST,
+            "TANKEI_DB_PORT": str(port), "TANKEI_DB_NAME": "tankei_test",
+        }
+        roles = {
+            name: settings | {"TANKEI_DB_USER": name, "TANKEI_DB_PASSWORD": secrets.token_hex(32)}
+            for name in ("tankei_app", "tankei_migrator")
+        }
+        secret = secrets.token_hex(32)
+        admin = settings | {"TANKEI_DB_USER": "fixture_owner", "TANKEI_DB_PASSWORD": secret}
+        # PostgreSQL's Windows prompt reads the redirected pipe in MSYS mode.
+        subprocess.run(
+            [bindir / "initdb", "-D", data, "-U", "fixture_owner", "--no-locale",
+             "--encoding=UTF8", "--auth=scram-sha-256", "--pwprompt", "--no-sync"],
+            env=clean_env() | {"OSTYPE": "msys"}, input=((secret + "\n") * 2).encode(),
+            start_new_session=os.name != "nt", stdout=subprocess.DEVNULL,
+            timeout=45, check=True,
+        )
+        ctl = [bindir / "pg_ctl", "-D", data, "-w", "-t", "20"]
+        options = f"-h {HOST} -p {port} -c cluster_name=tankei_test -c unix_socket_directories="
+        try:
+            log = Path(tmp) / "postgres.log"
+            started = subprocess.run(
+                [*ctl, "-l", log, "-o", options, "start"],
+                stdout=subprocess.DEVNULL, env=clean_env(), timeout=30,
+            )
+            if started.returncode:
+                raise RuntimeError(log.read_text(encoding="utf-8", errors="replace")[-1600:])
+            bootstrap(admin, roles, data)
+            yield admin, roles["tankei_migrator"], roles["tankei_app"]
+        finally:
+            if (data / "postmaster.pid").exists():
+                subprocess.run([*ctl, "-m", "fast", "stop"], env=clean_env(),
+                               stdout=subprocess.DEVNULL, timeout=30, check=True)

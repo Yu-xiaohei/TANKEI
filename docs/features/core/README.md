@@ -10,4 +10,6 @@
 | [SELF-05](../../work/self.md#self-05) | 配置不完整、目标不匹配或迁移异常时拒绝启动 |
 | [INT-01](../../work/integration.md#int-01) | 全新 PostgreSQL 16 实例实测事务回退、重建、最小权限与服务可用性 |
 
-**边界。** [实施顺序](../../plans/2026-12-23-core.md)与[实际状态](../../work/tasks.json)分开。无需本人操作。任务、首事件与重复请求属于 [A-04](../task-receipt/README.md)。未验证线上服务、生产备份恢复、真机和产品验收。
+**结果。** `v0.1.0.0-alpha003.1.1223` 已通过[启动与隔离库实测](../../quality/a-03-core.md)。按[运行手册](../../../services/core/README.md)可独立复现。无需本人操作。
+
+**边界。** [实施顺序](../../plans/2026-12-23-core.md)与[实际状态](../../work/tasks.json)分开。任务、首事件与重复请求属于 [A-04](../task-receipt/README.md)。未验证线上服务、生产备份恢复、真机和产品验收。

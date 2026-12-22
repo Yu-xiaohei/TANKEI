@@ -4,7 +4,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：[A-03 核心工程与隔离测试库](docs/features/core/README.md)开发中。** A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。界面自测不计入真机联测或产品验收。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。独立 Alpha 仅在本地验证，尚无对外业务服务或应用发布版本。旧预览只供设计对照。
+**当前：[A-03 核心工程与隔离测试库](docs/features/core/README.md)本地验证通过，A-04 可开始。** A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。界面自测不计入真机联测或产品验收。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。独立 Alpha 仅在本地验证，尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 
 | 我要做什么 | 入口 |
 |---|---|
@@ -12,6 +12,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 | 对照四份清单 | [开发任务](docs/work/development.md) · [开发自测](docs/work/self.md) · [集成测试](docs/work/integration.md) · [产品验收](docs/work/acceptance.md) · [判定规则](docs/quality/README.md) |
 | 了解首版范围和实际交付 | [阶段与风险](docs/development/scope.md) · [版本日志](docs/版本日志.md) |
 | 第一次运行 | [快速开始](docs/development/quickstart.md) · [工程自检记录](docs/quality/preparation.md) |
+| 复现 A-03 和查看后续安排 | [本地测试手册](services/core/README.md) · [实测记录](docs/quality/a-03-core.md) · [人工合测](docs/quality/README.md#人工合测) |
 | 体验 A-02 离线设备状态 | [Web 体验页](apps/web/alpha/status.html) · [主控构建](apps/controller/README.md) · [功能说明](docs/features/device-status/README.md) · [两端自测](docs/quality/a-02-status.md) |
 | 查看 A-01 设计基线 | [Web 验收页](apps/web/alpha/baseline.html) · [设计基线](docs/design/README.md) · [两端实测](docs/quality/a-01-theme.md) |
 | 查看 A-01 样式参考 | [APP 与 Web 预览（未定稿）](apps/web/alpha/theme.html) · [调整记录](docs/features/theme/README.md) |

@@ -7,6 +7,7 @@ const scope = 'docs/development/scope.md';
 const quality = 'docs/quality/README.md';
 const security = 'SECURITY.md';
 const tasks = 'docs/work/tasks.json';
+const core = 'services/core/README.md';
 const start = {
   START: ['README.md', 'docs/README.md', map, scope, map, guide],
   OSS: [governance, governance, governance, 'CODE_OF_CONDUCT.md', security, governance, governance],
@@ -31,6 +32,17 @@ const special = {
 };
 // An existing draft is a useful entry point, not a claim that its next milestone passed.
 const related = {
+  'SRV-01': [core, '本地运行入口'],
+  'SRV-02': [core, '就绪检查链'],
+  'SRV-03': [core, '结构版本与事务'],
+  'SRV-05': [core, '连接与事务超时'],
+  'SRV-06': [core, '本地不可用响应'],
+  'DATA-01': [core, '测试库结构'],
+  'DATA-02': [core, '迁移字段'],
+  'DATA-03': [core, '主键与核对路径'],
+  'DATA-04': [core, '临时实例生命周期'],
+  'DATA-05': [core, '升级和回退'],
+  'DATA-06': [core, '独立实例与重建'],
   'WORK-01': [governance, '认领规则'],
   'ARCH-06': ['docs/decisions/0001-local-first.md', '首份架构决策'],
   'UX-03': ['docs/design/README.md', '现行色表与设计语义'],
@@ -44,8 +56,8 @@ const next = {
   FEAT:'每个功能开始时', ARCH:'跨模块改动前', MOD:'各模块创建时', DEV:'引入新工具链前',
   SEC:'敏感操作接入前', WORK:'认领、移交或评审时', QA:'每项变更与回归时', DOC:'索引或事实变化',
   UX:'A-01 起按组件补齐', WEB:'主控网页实现前', APP:'移动端工程创建前',
-  DEVICE:'A-11 配对及真机测试前', SRV:'A-03 服务骨架前', API:'A-04 接口定版前',
-  DATA:'A-03 首次建表前', AGENT:'A-08 执行能力接入前', MODEL:'接入模型前',
+  DEVICE:'A-11 配对及真机测试前', SRV:'引入工作进程、计划作业或外部适配器时', API:'A-04 接口定版前',
+  DATA:'引入跨端写入、导入导出或缓存时', AGENT:'A-08 执行能力接入前', MODEL:'接入模型前',
   MEM:'B-02 记忆小测前', EVAL:'首次能力测试前', GPU:'不在首版范围，按需重审',
   SHIP:'首个测试包构建前', OPS:'首次部署或演练前', HELP:'交付测试人员前'
 };
@@ -67,10 +79,10 @@ export function reference(source) {
   for (const [, id, group, n, timing, name] of rows) {
     const path = start[group]?.[Number(n) - 1];
     if (!next[group] || (timing === '起步' && !path)) throw new Error(`参考项缺少映射 ${id}`);
+    const extra = related[id];
     const entry = timing === '起步'
       ? `[${special[id] || '工程入口'}](../../${path})`
-      : `待办 · ${next[group]}`;
-    const extra = related[id];
+      : extra?.[0] === core ? 'A-03 隔离环境；业务接入时复核' : `待办 · ${next[group]}`;
     const link = extra ? ` · [${extra[1]}](../../${extra[0]})` : '';
     lines.push(`| ${id} | ${timing} | ${name} | ${entry}${link} |`);
   }

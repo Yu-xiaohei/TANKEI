@@ -81,6 +81,11 @@ async function check(browser) {
   await jump('details[open]','C02');
   await jump('details[open]','INT-14');
   await tab('tasks');
+  await $('#query').fill('H-01');
+  assert.deepEqual(await readIds(),['A-06','A-07']);
+  for (const id of ['A-06','A-07']) {
+    assert.ok(work.tasks.find(t => t.id === id).review, `${id} 仍须独立确认`);
+  }
   await $('#query').fill(work.tasks.find(t => t.id === 'A-02').version);
   assert.deepEqual(await readIds(),['A-02']);
   await $('summary').press('Enter');

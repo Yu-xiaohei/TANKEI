@@ -1,10 +1,10 @@
 # 碳壳工程地图
 
-`ARCH-MAP` · 2026-12-22 · A 阶段 · 面向项目所有者、开发与测试人员\
-维护：项目开发 Agent / Codex Desktop / GPT-5 / A-02。主审：项目所有者；替补未指定。\
+`ARCH-MAP` · 2026-12-23 · A 阶段 · 面向项目所有者、开发与测试人员\
+维护：项目开发 Agent / Codex Desktop / GPT-5 / A-03。主审：项目所有者；替补未指定。\
 核验：对照本地第二章、5.1～5.2、7.1、8.10、9.1～9.4，界面实测见 [A-01 设计基线](../quality/a-01-theme.md)和 [A-02 只读状态](../quality/a-02-status.md)。本文是导航，不取代已确认的规则。相关决定：[ADR-0001](../decisions/0001-local-first.md)。
 
-**当前可用的是工程准备工具、公开静态页与本地主题、状态组件 Alpha。** [开发站工程进度](https://dev.tankei.yunobase.com/progress/)是只读快照。下文的 Core、手机端、管理端和碳哨都是目标架构，图中连线不表示已连通。旧预览只供视觉对照，不提供设备连接、鉴权或任务执行能力。
+**当前可用的是工程准备工具、公开静态页、本地主题、状态组件及 Core 启动与测试库 Alpha。** [开发站工程进度](https://dev.tankei.yunobase.com/progress/)是只读快照。Core 只接本机隔离库，图中其他连线不表示已连通。旧预览只供视觉对照，不提供设备连接、鉴权或任务执行能力。
 
 ## 现在从哪里进入
 
@@ -13,6 +13,7 @@
 | [任务记录](../work/tasks.json) → [进度页](../work/index.html) | 本地任务记录是进度依据。网页是只读产物，不直接修改 HTML，也不接收控制指令 | 在仓库根目录用 Node.js 24 执行 `node scripts/prepare.mjs --write` 生成，再运行 `node scripts/prepare.mjs`；后者应以退出码 0 结束 |
 | [检查入口](../../scripts/prepare.mjs) | 读取工程资料并运行本地检查；不需要项目账号、在线模型或真机 | 检查失败先定位报错指向的源文件。若只是页面过期，核对源数据后再生成，不直接把失败任务改成通过 |
 | [契约样例](../../contracts/) 和 [测试](../../tests/) | 用虚构请求约定跨模块行为，独立于正式服务 | `node --test tests/*.test.mjs`；用例失败先比对输入、预期和实际结果。样例通过不能代替数据库并发、重启和真机验收 |
+| [Core](../../services/core/README.md) | 临时 PostgreSQL、分角色迁移、就绪探针 | [A-03 实测](../quality/a-03-core.md)；不包含接收业务任务 |
 
 以上操作不启动常驻服务。进度页是工程记录，不属于主控 Web。设计工作的入口见[设计基线](../design/README.md)。
 
@@ -64,7 +65,7 @@ flowchart LR
 
 ### 部署目标与建议代码位置
 
-已建立[设计变量](../../packages/design/)、[主控](../../apps/controller/README.md)与 [Web](../../apps/web/README.md)，覆盖 A-01 及 [A-02 只读摘要](../quality/a-02-status.md)，尚未连接业务服务。其余路径仍是建议。新模块按需迁移已核对的组件，不复制演示审批或假连接。
+已建立[设计变量](../../packages/design/)、[主控](../../apps/controller/README.md)与 [Web](../../apps/web/README.md)，覆盖 A-01 及 [A-02 只读摘要](../quality/a-02-status.md)，尚未连接独立的 [A-03 Core](../../services/core/README.md)。其余路径仍是建议。新模块按需迁移已核对的组件，不复制演示审批或假连接。
 
 | 路径 | 进程与职责 | 启动依赖和不能做的事 |
 | --- | --- | --- |

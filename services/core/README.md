@@ -1,0 +1,73 @@
+# TANKEI Core · 本地测试工程
+
+`A-03` · `003` · 2026-12-23 · 核心服务 / Codex Desktop / GPT-5。只提供本地就绪检查和测试库结构维护，不接收任务、设备或外部流量。
+
+## 复现
+
+从仓库根目录执行。Windows x64 实测 uv 0.11.7、CPython 3.13.13、PostgreSQL 16.16；[直接依赖](pyproject.toml)及[传递版本和散列](uv.lock)固定。`uv sync` 首次需访问 PyPI，在本目录生成独立 `.venv`。无需 Docker、现有数据库或实际账号。
+
+```powershell
+Set-Location -LiteralPath services/core
+uv sync --locked --default-index https://pypi.org/simple
+uv run --locked python -B -m unittest discover -s ../../tests -p test_core_startup.py -v
+```
+
+联测需要 PostgreSQL 16 的 `postgres`、`initdb` 和 `pg_ctl`。已有本地工具时，仅在当前进程把 `TANKEI_TEST_PG_BIN` 设为它们所在的绝对目录；不要指定数据目录。否则可在**仓库根目录**为 Windows x64 准备以下独立副本。目录已存在时先核对来源，不覆盖陌生文件。
+
+```powershell
+New-Item -ItemType Directory -Path output/test_a03/pg16
+npm pack @embedded-postgres/windows-x64@16.16.0-beta.19 --ignore-scripts --registry=https://registry.npmjs.org --pack-destination output/test_a03/pg16 --silent
+$pkg = 'output/test_a03/pg16/embedded-postgres-windows-x64-16.16.0-beta.19.tgz'
+$digest = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash -LiteralPath $pkg -Algorithm SHA512).Hash))
+if ($digest -cne 'gZaGX69jDQLBTVfw0NjgmsJvMVSkdaS24z/jXRgfpQX4oiQ2KGIGsxEpAleCGGYC7ZxWEZcAo7yGHhE0IXGQhg==') { throw 'PostgreSQL package mismatch' }
+tar -xf $pkg -C output/test_a03/pg16
+output/test_a03/pg16/package/native/bin/postgres.exe --version
+```
+
+在 `services/core/` 执行完整检查。不得在配置过 `PG*` 变量的进程内运行。缺少工具、版本不符或无法连接会失败，不降级成模拟。
+
+```powershell
+uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test_core_*.py" -v
+```
+
+[测试夹具](../../tests/test_core_cluster.py)在 `.agent-tmp/` 下每次新建独立数据目录，使用随机高端口和一次性随机口令。`initdb` 通过管道接收口令，角色使用 SCRAM 验证；引导前核对实例实际数据目录和大版本。只有夹具持有临时管理员权限。联测后先停进程再清临时目录。异常中断后先核对目录、进程及归属，不删除活动数据目录。不得对现有集群运行夹具中的建库语句。
+
+## 启动与停止
+
+[CLI](tankei_core/__main__.py)只读取当前进程的六项设置。由测试夹具分别注入，不提交配置文件。不得借用开发站、正式环境或个人数据库凭据。
+
+| 配置 | 允许值 |
+|---|---|
+| `TANKEI_ENV`、`TANKEI_DB_HOST`、`TANKEI_DB_NAME` | 分别为 `test`、`127.0.0.1`、`tankei_test`；实例名也须为 `tankei_test` |
+| `TANKEI_DB_PORT` | 49152 至 65535 的单一端口 |
+| `TANKEI_DB_USER` | `tankei_migrator` 仅迁移；`tankei_app` 仅检查及启动服务 |
+| `TANKEI_DB_PASSWORD` | 当次角色的非空随机口令，不进入参数、文档及日志 |
+
+拒绝继承 `PG*` 和 `DATABASE_URL*`。连接时核对实际实例、角色、其他可连接库和权限。两个角色都不能建库、建角色、复制、绕过行级安全、加入其他角色或创建临时表。仅迁移角色可在专属 `tankei` 模式内建表，应用只读。运行接口不接受数据库地址。
+
+在上述独立环境内运行 `uv run --locked python -m tankei_core <命令>`。`--version` 输出完整 Alpha 编号。参数或配置不合规退出 `2`；数据库连接、权限、结构或迁移检查失败退出 `3`，不输出底层错误细节。迁移与只读命令成功输出 `revision=N`，退出 `0`。
+
+| 命令 | 前提与效果 |
+|---|---|
+| `upgrade --target 1` | 空模式建迁移记录表；已在 1 则核对，不重复建表 |
+| `upgrade` | 从空、1 或 2 到当前结构 2；不自动降级 |
+| `downgrade --target 1` | 从 2 撤下就绪视图，保留首条记录；目标 0 还会移除记录表 |
+| `rebuild --confirm tankei_test` | 在同一事务内退到 0 再升到 2，仅限本版已知的可丢弃结构 |
+| `check` | 应用角色核对全部版本、校验值、视图及权限，不隐式迁移 |
+| `serve --port 8000` | 单进程，仅在启动校验通过后监听 `127.0.0.1`；前台用 Ctrl+C 停止 |
+
+[服务](tankei_core/server.py)只向本机测试进程提供 `GET /health/ready`。每次通过线程池执行新的只读事务，正常返回 `200 {"ready":true}`，失联、版本或权限异常返回 `503 {"ready":false}`；不缓存、不信任代理头，不返回角色、异常或连接信息。没有业务身份认证、外部入口、自动派单、异步队列、重试、定时任务或外部适配器，不得接入公网。连接超时 3 秒、等锁 2.5 秒、单语句 5 秒；当前不承担并发流量或生产限流。
+
+## 结构与恢复
+
+[迁移源](tankei_core/database.py)按顺序追加，不改已应用步骤。`tankei.schema_migrations` 是唯一权威记录，`tankei.core_status` 只投影最大版本；不能仅凭最大版本判断就绪。仅有内部结构元数据，未存放业务、身份或费用数据。
+
+| 字段 | 类型、约束与来源 |
+|---|---|
+| `revision` | `integer` 正整数主键，迁移位置从 1 连续编号；主键索引用于唯一性及顺序核对 |
+| `checksum` | 非空 64 位十六进制文本，迁移器计算上行 SQL、零字节、下行 SQL 拼接的 SHA-256 |
+| `applied_at` | 非空 `timestamptz`，数据库在写入时取 `clock_timestamp()`，记录该步应用时刻 |
+
+本版最多两行，按主键全量核对，无额外索引、缓存、导入导出或跨端写入。迁移事务取得实例内本库专用的事务级咨询锁，按顺序执行 DDL 和版本写入；失败整体回滚，不做级联删除。降级与重建拒绝未识别的表、视图、索引或所有者。停掉服务再操作；结果不明先查版本和对象，不盲目重复重建。确认异常后用新夹具从空库复现。无须回填或保留临时库备份；引入业务记录前必须另定数据保留、备份、校验和恢复方案。
+
+实测路径见[单测](../../tests/test_core_startup.py)、[隔离库联测](../../tests/test_core_postgres.py)及[功能卡](../../docs/features/core/README.md)。真实备份恢复、接收任务及跨模块业务事务不在本版范围内。

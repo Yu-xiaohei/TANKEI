@@ -1,6 +1,6 @@
 # TANKEI · 集成测试
 
-2026-12-23 · 已通过 0/35 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
+2026-12-23 · 已通过 1/35 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
 
 接通相邻模块后按指定环境实测。隔离服务可以使用虚构输入；需要真机或真实服务的项目不能拿模拟结果替代。
 
@@ -8,7 +8,7 @@
 
 | 编号 | 工作号 | 交付或核验内容 | 责任角色 | 环境 | 前置节点及清单项 | 状态与证据 |
 |---|---|---|---|---|---|---|
-| <a id="int-01"></a>INT-01 | [A-03](index.html#A-03) | **核心与隔离 PostgreSQL**：实际空库迁移、失败回退、重建和最小权限核对，不连接生产库 | 核心服务 | 隔离数据库 | [A-02](index.html#A-02)、[SELF-05](self.md#self-05) | 待前置 |
+| <a id="int-01"></a>INT-01 | [A-03](index.html#A-03) | **核心与隔离 PostgreSQL**：实际空库迁移、失败回退、重建和最小权限核对，不连接生产库 | 核心服务 | 隔离数据库 | [A-02](index.html#A-02)、[SELF-05](self.md#self-05) | [已通过 · v0.1.0.0-alpha003.1.1223](../quality/a-03-core.md) |
 | <a id="int-02"></a>INT-02 | [A-04](index.html#A-04) | **并发收件与事务**：同时提交同号，核对唯一任务和首事件；改内容冲突，失败整体回滚 | 核心服务 | 隔离数据库 | [A-03](index.html#A-03)、[SELF-06](self.md#self-06)、[INT-01](integration.md#int-01) | 待前置 |
 | <a id="int-03"></a>INT-03 | [A-05](index.html#A-05) | **进程重启与事件补取**：接单后、结果保存后、回执前三次独立中断，逐次重启核对事件、动作和回执 | 核心服务 | 隔离数据库 | [A-04](index.html#A-04)、[SELF-07](self.md#self-07)、[INT-02](integration.md#int-02) | 待前置 |
 | <a id="int-04"></a>INT-04 | [A-06](index.html#A-06) | **认证入口与会话隔离**：两个会话交错操作，核对撤权、冻结与旧确认被拒后的实际调用数 | 权限治理 | 隔离模块联测 | [A-04](index.html#A-04)、[SELF-08](self.md#self-08)、[INT-02](integration.md#int-02) | 待前置 |

@@ -3,6 +3,11 @@
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
 | `tests/test_task_receipt.test.mjs` | 长期测试，受理、重复和隔离示例 | `node --test tests/test_task_receipt.test.mjs` | 接收协议变更一起更新；真实测试覆盖后评估替代 |
+| `tests/test_core_startup.py` | 长期测试，配置、角色和版本校验 | [Core 运行说明](../services/core/README.md#复现)，单独跑 `test_core_startup.py` | 随服务启动保护保留 |
+| `tests/test_core_cluster.py` | 长期夹具，创建和停止一次性 PostgreSQL 16 实例 | 仅由隔离联测调用，不接收现有数据目录 | 随数据库测试保留 |
+| `tests/test_core_postgres.py` | 长期测试，实际迁移、权限、回退、重建与 HTTP | 依[复现步骤](../services/core/README.md#复现)跑 `test_core_*.py` | 数据库或启动变化时复测 |
+| `output/test_a03/pg16/package/` | 本地测试工具，Windows x64 PostgreSQL 16.16，原包目录名固定 | 核验 `native/bin/postgres.exe --version`，按 Core 说明重建 | 仅本机保留供后续隔离联测，不入 Git |
+| `.agent-tmp/tmp_a03_cluster_*/` | 夹具运行期私有数据目录，含 PostgreSQL 固定文件名 | 仅看进程、目录及启动诊断，不导出内容 | 正常结束自动清除，中断后先查归属及停机状态 |
 | `tests/test_work_index.test.mjs` | 长期测试，节点、四清单、环境、证据、验收隔离及页面输出 | `node --test tests/test_work_index.test.mjs` | 随进度工具保留 |
 | `tests/test_work_web.cjs` | 长期测试，进度页计数、筛选、主题、链接定位和响应布局 | 有 Playwright、Chrome 时执行 `node tests/test_work_web.cjs`，候选页与公网另见[工具说明](../scripts/README.md#清单字段) | 随进度工具保留 |
 | `output/playwright/test_work/test_work_web_*.png` | 本地进度页桌面、手机与跨清单定位截图 | 打开 PNG，运行上述本地浏览器测试可复现 | 保留至下一次进度页布局复测 |
@@ -36,6 +41,7 @@
 | `output/tankei-site/tankei-static-dde8fad30e5ec08b.tar.gz` | 四清单改版前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/tankei-static-caa101544bfe15ee.tar.gz` | A-02 文字提示确认前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/tankei-static-8ce2f8d4d36c694b.tar.gz` | A-03 开工前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
+| `output/tankei-site/tankei-static-b5008774a381c718.tar.gz` | A-03 开工状态的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/` | 本机静态交付包、文件校验清单和配置，不纳入 Git | `SHA256SUMS` 对照发布记录；仅允许发布清单中的页面和标志 | 当前发布留作复核；重新生成前保留需要回退的版本 |
 | `archive/checks/tmp_tagmap_mobile_20261220_004302.png` | 本机历史截图，原 `output/playwright/` 证据 | 本机查看 | 旧工具验收或替代证据确认前保留 |
 | `archive/preview-20261217/` | 只读预览基线，含旧测试、截图和构建材料 | `python -B archive/preview-20261217/verify.py` | 按原 `FILES.tsv`、`SHA256SUMS.txt` 整体管理，不批量改名或清理 |

@@ -10,6 +10,9 @@
 *.svg text eol=lf
 assets/brand/**/*.txt text eol=lf
 *.py text eol=lf
+services/core/uv.lock text eol=lf
+services/core/pyproject.toml text eol=lf
+services/core/.python-version text eol=lf
 *.kt text eol=lf
 *.java text eol=lf
 *.gradle text eol=lf

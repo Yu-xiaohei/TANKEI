@@ -18,6 +18,17 @@
 /packages/*
 !/packages/design/
 !/contracts/
+!/services/
+/services/*
+!/services/core/
+/services/core/*
+!/services/core/.python-version
+!/services/core/pyproject.toml
+!/services/core/uv.lock
+!/services/core/README.md
+!/services/core/tankei_core/
+/services/core/tankei_core/*
+!/services/core/tankei_core/*.py
 !/scripts/
 !/tests/
 !/docs/
