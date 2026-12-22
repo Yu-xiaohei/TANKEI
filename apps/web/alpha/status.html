@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>设备状态 · TANKEI Alpha</title>
+  <link rel="icon" href="../../../assets/brand/03-web/tankei-web-auto-theme.svg">
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="status.css">
+  <script defer src="status-data.js"></script>
+  <script defer src="../device-summary.js"></script>
+  <script defer src="status.js"></script>
+</head>
+<body>
+  <!-- Lucide 0.468.0, ISC License
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+  All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted, provided that the above
+  copyright notice and this permission notice appear in all copies.
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+  WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+  MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+  ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+  WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+  ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+  OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. -->
+  <header class="frost">
+    <div class="wrap bar">
+      <div class="brand">
+        <img src="../../../assets/brand/03-web/tankei-web-auto-theme.svg" width="36" height="32" alt="">
+        TANKEI
+      </div>
+      <fieldset aria-label="外观" class="modes">
+        <label title="跟随系统">
+          <input type="radio" name="theme" value="system" aria-label="系统" checked>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8m-4-4v4"/></svg>
+        </label>
+        <label title="浅色">
+          <input type="radio" name="theme" value="light" aria-label="浅色">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        </label>
+        <label title="深色">
+          <input type="radio" name="theme" value="dark" aria-label="深色">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </label>
+      </fieldset>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <h1>设备状态</h1>
+      <label class="scale">字号缩放
+        <select id="scale">
+          <option value="100">100%</option>
+          <option value="125">125%</option>
+          <option value="150">150%</option>
+          <option value="175">175%</option>
+          <option value="200">200%</option>
+        </select>
+      </label>
+    </div>
+    <div class="layout">
+      <aside>
+        <h2 id="cases">模拟场景</h2>
+        <fieldset id="options" aria-labelledby="cases"></fieldset>
+        <select id="sample" aria-labelledby="cases"></select>
+      </aside>
+      <section id="summary" aria-label="只读摘要" aria-live="polite" aria-atomic="true"></section>
+    </div>
+  </main>
+  <footer class="wrap">TANKEI · A-02 <span>v0.1.0.0-alpha002.1.1222</span></footer>
+</body>
+</html>

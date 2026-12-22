@@ -1,0 +1,12 @@
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    html .frost {
+      background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
+        color-mix(in srgb, var(--paper) 89%, transparent);
+      backdrop-filter: blur(16px) saturate(65%);
+    }
+  }
+}
+@media (forced-colors: active) {
+  html .frost { background: Canvas; backdrop-filter: none; }
+}

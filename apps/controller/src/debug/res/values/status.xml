@@ -1,0 +1,6 @@
+<resources>
+    <color name="status_surface">@color/tk_paper</color>
+    <color name="status_blush">#F5EBEE</color>
+    <color name="status_mist">#EDEAF7</color>
+    <color name="status_ice">#E4F1F5</color>
+</resources>

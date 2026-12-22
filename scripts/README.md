@@ -9,9 +9,10 @@
 | [work.mjs](work.mjs) | [任务表](../docs/work/tasks.json) 与 [页面模板](board.html) | 检查依赖无环、前置项和证据；只取展示字段嵌入独立 HTML，不输出私有记录正文 |
 | [reference.mjs](reference.mjs) | 原始 223 项检查清单（完整工作区可选） | 映射起步入口及后续触发条件，仅本地 `docs/work/reference.local.md`。原表结构变化先审映射 |
 | [theme.mjs](theme.mjs) | [色表](../docs/design/palette.css) 与 [网页标志](../assets/brand/03-web/tankei-web-auto-theme.svg) | 生成可离线使用的共享样式，不改原图 |
+| [design.mjs](design.mjs) | [设计变量](../packages/design/tokens.json)与[工具栏样式](../packages/design/frost.css) | `node scripts/design.mjs --write` 先校验，再生成工程色表、Web CSS 和 Android 资源。工程自检核对生成物，不自动改写它们 |
 | [sync-tools.mjs](sync-tools.mjs) | 完整工作区内的三个表单和画布模板 | 只在更新主题时运行 `node scripts/sync-tools.mjs`，再按本机索引重建画布和进度页。独立工程无需本地工具 |
 
-`node scripts/prepare.mjs --write` 先检查再落盘。日常只读命令不带 `--write`，产物和源不一致时会退出并指出文件。进度页内容来自任务表，布局来自 `board.html`，共享外观由 `theme.mjs` 内嵌；不手改生成物。页面的验证摘要按任务状态显示，不读取证据正文，也不实时运行测试。
+`node scripts/prepare.mjs --write` 先检查再落盘，亦将[状态样例](../packages/design/status.json)生成为[离线脚本](../apps/web/alpha/status-data.js)。日常只读命令不带 `--write`，产物和源不一致时会退出并指出文件。进度页内容来自任务表，布局来自 `board.html`，共享外观由 `theme.mjs` 内嵌；不手改生成物。页面的验证摘要按任务状态显示，不读取证据正文，也不实时运行测试。
 
 **定位失败。** 任务、依赖与证据先查 `work.mjs` 的 `validate`，页面字段查 `renderBoard`，原表映射查 `reference.mjs` 的 `reference`。在根目录执行 `node --test tests/test_work_index.test.mjs` 可单独验证任务工作流。`prepare.mjs` 自动发现 `tests/` 顶层的 `test_<名称>.test.mjs`，需在[验证文件登记](../docs/agent-files.md)列出路径；新框架或子目录另行确认发现方式，不能只登记不运行。
 

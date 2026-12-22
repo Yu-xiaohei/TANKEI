@@ -1,0 +1,24 @@
+<RadioGroup xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="@dimen/tk_space_lg"
+    android:layout_marginBottom="@dimen/tk_space_lg"
+    android:orientation="horizontal"
+    android:padding="@dimen/tk_space_xs"
+    android:background="@color/tk_paper">
+
+    <RadioButton
+        android:id="@+id/system"
+        style="@style/ThemeChoice"
+        android:text="@string/system" />
+
+    <RadioButton
+        android:id="@+id/light"
+        style="@style/ThemeChoice"
+        android:text="@string/light" />
+
+    <RadioButton
+        android:id="@+id/dark"
+        style="@style/ThemeChoice"
+        android:text="@string/dark" />
+</RadioGroup>

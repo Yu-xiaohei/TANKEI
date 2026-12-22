@@ -5,7 +5,28 @@
 | `tests/test_task_receipt.test.mjs` | 长期测试，受理、重复和隔离示例 | `node --test tests/test_task_receipt.test.mjs` | 接收协议变更一起更新；真实测试覆盖后评估替代 |
 | `tests/test_work_index.test.mjs` | 长期测试，任务依赖、验收状态及页面输出 | `node --test tests/test_work_index.test.mjs` | 随进度工具保留 |
 | `tests/test_markdown_structure.test.mjs` | 长期测试，标题锚点、表格列数、代码围栏和归档边界 | `node --test tests/test_markdown_structure.test.mjs` | 随文档检查规则保留 |
-| `tests/test_theme_palette.test.mjs` | 长期测试，明暗对比、中性灰阶、单强调色、标志母版路径及本机工具一致性 | `node --test tests/test_theme_palette.test.mjs` | 随设计规范保留 |
+| `tests/test_theme_palette.test.mjs` | 长期测试，明暗对比、中性灰阶、单强调色、标志母版路径、Alpha 斜幅及本机工具一致性 | `node --test tests/test_theme_palette.test.mjs` | 随设计规范保留 |
+| `tests/test_design_tokens.test.mjs` | 长期测试，A-01 非法输入、两端资源映射及生成物一致性 | `node --test tests/test_design_tokens.test.mjs` | 随跨端变量保留 |
+| `tests/test_device_summary.test.mjs` | 长期测试，A-02 七组只读状态、失效与延迟响应 | `node --test tests/test_device_summary.test.mjs` | 随设备状态组件保留 |
+| `tests/test_device_web.cjs` | 长期测试，A-02 离线 Web、布局、键盘与无障碍树 | 有 Playwright 和 Chrome 时执行 `node tests/test_device_web.cjs` | 随设备状态组件保留 |
+| `apps/controller/src/androidTest/java/com/yunobase/tankei/console/test_device_summary.java` | 长期测试，A-02 原生视图、切换、授权和回执 | 构建并运行[独立 instrumentation](../apps/controller/README.md) | 随设备状态组件保留 |
+| `packages/design/status.json`、`apps/web/alpha/status-data.js` | A-02 共享虚构样例与离线生成物 | `node scripts/prepare.mjs --write` 生成，主控使用源 JSON | 随两端 Alpha 验收入口保留 |
+| `output/playwright/test_a02/test_device_web_*.png` | Web 许可过期、回执缺失、深色、手机与大字号截图 | 打开 PNG，复测见 [A-02](quality/a-02-status.md) | 验收及替代证据确认前保留 |
+| `output/test_a02/test_device_android_*.png` | 主控升级、选择器、回执缺失、大字号、横屏、图标 | 打开 PNG，环境见 [A-02](quality/a-02-status.md) | 验收及替代证据确认前保留 |
+| `output/test_a02/TANKEI-v0.1.0.0-alpha002.1.1222.apk` | 主控只读状态独立调试包，不随 Git 分发 | 核对[版本日志](版本日志.md)校验值 | 验收或替代版本确认前保留 |
+| `tests/test_theme_web.cjs` | 长期测试，A-01 浏览器离线、布局及交互 | 环境提供 Playwright 与 Chrome 后执行 `node tests/test_theme_web.cjs` | 独立于工程自检，随验收页保留 |
+| `tests/test_theme_examples.cjs` | 长期测试，A-01 三版彩光磨砂、冷暖取样、文字对比度、灰阶、交互和布局 | 环境提供 Playwright 与 Chrome 后执行 `node tests/test_theme_examples.cjs` | 随外观对照页保留 |
+| `tests/test_theme_preview.cjs` | 长期测试，B 柔雾 30% 的两版 APP / Web 布局、主控单屏模式、交互、混色连续性、磨砂与减弱动效 | 环境提供 Playwright 与 Chrome 后执行 `node tests/test_theme_preview.cjs` | 随界面预览保留 |
+| `output/playwright/test_a01_mist_subtle/test_theme_preview_*.png` | A-01 柔雾参考，背景减淡 20%，full 完整调整、soft 轻度调整及共用参数截图 | 打开 PNG，复现见 [Web 说明](../apps/web/README.md) | 本人验收及替代证据确认前保留 |
+| `output/playwright/test_a01_mist/test_theme_preview_*.png` | 大色块柔雾预览，背景淡化前的对照截图 | 打开 PNG，与 `test_a01_mist_subtle/` 同名截图比较 | 本人验收及替代证据确认前保留 |
+| `output/playwright/test_a01_preview/test_theme_preview_*.png` | 上一轮 B 柔雾界面截图，使用局部光带 | 打开 PNG 与大色块版本比较 | 本人验收及替代证据确认前保留 |
+| `output/playwright/test_a01_opal/test_theme_examples_*.png` | 彩光磨砂截图：dark、light、mobile、hover、solid | 打开 PNG，复现见 [Web 说明](../apps/web/README.md) | 方案选定和替代证据确认前保留 |
+| `output/playwright/test_a01_examples/test_theme_examples_*.png` | 上一轮山景外观对照截图，非当前示例 | 打开 PNG 与彩光版本比较 | 方案选定和替代证据确认前保留 |
+| `output/playwright/test_a01/test_theme_web_*.png` | 本地 Web 证据：light、dark、mobile、large、breakpoint | 打开 PNG，复现见 [Web 说明](../apps/web/README.md) | 本人验收及替代证据确认前保留 |
+| `output/test_a01/test_theme_controller_*.png` | 本地主控证据：light、dark、system_light、system_dark、focus、large、middle、bottom、landscape | 打开 PNG，尺寸与环境见 [A-01](quality/a-01-theme.md) | 本人验收及替代证据确认前保留 |
+| `output/test_a01/test_theme_controller_002_*.png` | 主控 001.2 桌面及应用列表图标、升级、明暗、详情和轻度调整 | 打开 PNG，环境见 [A-01](quality/a-01-theme.md) | 本人验收及替代证据确认前保留 |
+| `output/test_a01/TANKEI-v0.1.0.0-alpha001.2.1222.apk` | 主控独立调试包，带 Alpha 斜幅与离线柔雾参考，不随 Git 分发 | 核对[版本日志](版本日志.md)校验值；仅供隔离验收 | 本人验收或替代版本确认前保留 |
+| `output/test_a01/TANKEI-v0.1.0.0-alpha001.1.1222.apk` | 主控独立调试包，不随 Git 分发 | 核对[版本日志](版本日志.md)校验值；仅供隔离验收 | 本人验收或替代版本确认前保留 |
 | `contracts/submit.json` | 接口草案及内嵌虚构请求，不是用户导出 | 由接收协议测试读取 | 版本兼容窗口内保留 |
 | `tools/site/verify-stage.sh` | 本机维护的发布前运维工具，不随工程分发 | 按本机北京服务器发布记录，在隔离暂存目录校验包和路由 | 与站点生成器和发布配置同步保留 |
 | `output/tankei-site/` | 本机静态交付包、文件校验清单和配置，不纳入 Git | `SHA256SUMS` 对照发布记录；仅允许发布清单中的页面和标志 | 当前发布留作复核；重新生成前保留需要回退的版本 |

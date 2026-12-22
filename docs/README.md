@@ -1,13 +1,14 @@
 # 文档导航
 
-`DOC-INDEX` · 开发准备期 · 2026-12-22 · 项目开发 Agent / Codex Desktop / GPT-5 / TANKEI-PREP-01。项目所有者定范围与验收，维护人随任务记录。当前无应用发布版本。
+`DOC-INDEX` · A 阶段 · 2026-12-22 · 项目开发 Agent / Codex Desktop / GPT-5 / A-02。项目所有者定范围与验收，维护人随任务记录。当前无应用发布版本。
 
 | 读者 / 工作 | 从这里开始 | 依据和交付 |
 |---|---|---|
 | 本人查看进度 | [本地进度页](work/index.html) · [公开快照](https://dev.tankei.yunobase.com/progress/) | [任务记录](work/tasks.json)是进度源；公开页仅在审核发布后更新。[版本日志](版本日志.md)只记实际编号与交付 |
 | 新协作者 | [快速开始](development/quickstart.md) | [贡献与交接](../CONTRIBUTING.md)、[行为准则](../CODE_OF_CONDUCT.md)、[安全报告](../SECURITY.md) |
 | 判断某项能力何时做 | [范围、资源与风险](development/scope.md) | [工程地图及术语](architecture/map.md)、[架构决策](decisions/0001-local-first.md) |
-| 设计 / 客户端 | [设计语义和状态样例](design/README.md) | [首块实施计划](plans/2026-12-22-design-baseline.md) |
+| 设计 / 客户端 | [设计语义和状态样例](design/README.md) · [跨端主题功能卡](features/theme/README.md) | [首块实施计划](plans/2026-12-22-design-baseline.md) · [A-01 验收记录](quality/a-01-theme.md) |
+| 设备状态 | [只读摘要功能卡](features/device-status/README.md) · [Web 验收页](../apps/web/alpha/status.html) | [A-02 验收记录](quality/a-02-status.md) |
 | 品牌与动效 | [TK 母版与各端素材](../assets/brand/README.md) | [自动明暗标](../assets/brand/03-web/tankei-web-auto-theme.svg)、[动效 V2](../assets/brand/06-motion-v2/tankei-motion-v2-preview.html) |
 | 连接器 / 核心服务 | [任务接收](features/task-receipt/README.md) | [接口与数据样例](../contracts/README.md) |
 | 测试 / 发布 | [验证与放行](quality/README.md) | [准备期证据](quality/preparation.md)、[长期测试登记](agent-files.md) |

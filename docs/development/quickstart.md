@@ -1,6 +1,6 @@
 # 第一次运行 · DEV-LOCAL
 
-当前能运行的是**工程自检**，不是控制手机的应用。使用虚构请求和本地文件，不需要真实账号、模型、手机、网络、外部数据库或管理员权限。
+当前可以运行**工程自检**及 [A-02 设备状态](../../apps/web/alpha/status.html)。按[主控说明](../../apps/controller/README.md)构建 `002.1`，切换「模拟场景」对照[验收记录](../quality/a-02-status.md)。[A-01 设计基线](../features/theme/README.md)仍在下方，右上角可看「柔雾参考」。Web 保留 [B 柔雾 30%](../../apps/web/alpha/theme.html) 和[原版验收页](../../apps/web/alpha/baseline.html)。两端只展示本地样例，不连接业务服务或控制手机。
 
 ## 环境和命令
 
@@ -10,7 +10,8 @@
 | Git 2.52.0.windows.1 | 本地仓库启用 | 检查私有路径排除；无仓库时明确跳过，不表示隐私检查通过 |
 | Python 3.14.2 | 可选，完整工作区已验证 | 仅用于归档原有校验程序 |
 | 其他系统、Node 版本 | 未验证 | 不作为已支持环境 |
-| Android 开发环境、数据库、模型及连接器 | 未完成接入 | 不影响本轮检查；按模块另行验证和锁定版本 |
+| JDK 17、Gradle 9.3.1、AGP 9.1.1、Android SDK 35 | 主控独立 Alpha 已验证 | 仅主控构建需要；[主题实测](../quality/a-01-theme.md)与[状态实测](../quality/a-02-status.md) |
+| 数据库、模型及连接器 | 未接入 | 不影响本轮检查 |
 
 使用完整本地工作区或经审查的独立工程副本。进入同时含 `README.md`、`docs/`、`scripts/` 和 `tests/` 的项目根目录。第一条查看版本，第二条为日常只读检查。
 
@@ -29,7 +30,7 @@ node scripts/prepare.mjs --write
 node scripts/prepare.mjs
 ```
 
-依次为单独测试、按源文件更新页面、复核生成结果。`--write` 只生成 `docs/work/index.html` 及原始清单存在时的本地对照表，不重建本地表单或画布。更改前先检查差异；误改网页可从已核对的源重新生成。样例只在内存运行，进程结束即复位，不创建测试账号或后台进程。当前没有产品打包或安装命令。
+依次为单独测试、按源文件更新产物、复核生成结果。`prepare.mjs --write` 生成 `docs/work/index.html`、`apps/web/alpha/status-data.js` 及原始清单存在时的本地对照表，不重建本地表单或画布。设计变量变更先运行 `node scripts/design.mjs --write`，再核对差异。浏览器回归见 [Web 说明](../../apps/web/README.md)，不随工程自检启动。
 
 ## 配置与排障
 

@@ -1,0 +1,31 @@
+<resources>
+    <string name="baseline">设计基线</string>
+    <string name="device_status">设备状态</string>
+    <string name="simulation">模拟场景</string>
+    <item type="id" name="status_sample" />
+    <item type="id" name="device_summary" />
+    <string name="appearance">柔雾参考</string>
+    <string name="appearance_error">界面参考加载失败，请返回设计基线并检查系统 WebView。</string>
+    <string name="system">系统</string>
+    <string name="light">浅色</string>
+    <string name="dark">深色</string>
+    <string name="colors">色彩</string>
+    <string name="background">底层</string>
+    <string name="paper">内容</string>
+    <string name="accent">重点</string>
+    <string name="ink">主文</string>
+    <string name="muted">辅文</string>
+    <string name="action_text">交互文字</string>
+    <string name="typography">文字层级</string>
+    <string name="display">页面标题</string>
+    <string name="title">模块标题</string>
+    <string name="section">分组标题</string>
+    <string name="subhead">小标题</string>
+    <string name="body">正文</string>
+    <string name="label">标签</string>
+    <string name="caption">注释</string>
+    <string name="type_metrics">%1$d / %2$d sp</string>
+    <string name="spacing">布局间距</string>
+    <string name="spacing_value">%1$d dp</string>
+    <item type="id" name="baseline_scroll" />
+</resources>

@@ -1,0 +1,28 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:name="tk" android:translateX="49.5" android:translateY="49.5"
+        android:scaleX="0.097" android:scaleY="0.097">
+        <group android:translateX="-391" android:translateY="-373">
+            <path android:fillColor="@color/launcher_mark"
+                android:pathData="M 253 210 H 594 Q 606 210 600 221 L 548 291 Q 539 303 524 303 H 465 Q 457 303 452 310 L 289 531 Q 283 539 274 535 Q 268 533 268 523 V 420 Q 268 409 277 398 L 353 303 H 184 Q 173 303 180 293 L 228 225 Q 239 210 253 210 Z" />
+            <path android:fillColor="@color/launcher_mark"
+                android:pathData="M 464 359 Q 468 355 472 361 L 576 517 Q 580 526 570 526 H 453 Q 446 526 442 520 L 399 460 Q 394 453 400 445 L 464 359 Z" />
+        </group>
+    </group>
+    <!-- Knock out the lowercase letters so a single-color themed icon keeps the label. -->
+    <group android:name="alpha" android:rotation="-45"
+        android:translateX="71.5" android:translateY="71.5">
+        <path android:fillColor="@color/tk_action_text" android:fillType="evenOdd"
+            android:pathData="
+                M-60,-6.8 H60 V6.8 H-60 Z
+                M-11.35,-3.15 H-9.45 V3.35 H-11.35 V2.67 Q-12,3.5 -13.27,3.5 C-17.35,3.5 -17.35,-3.3 -13.27,-3.3 Q-12,-3.3 -11.35,-2.46 Z
+                M-12.86,-1.55 C-14.94,-1.55 -14.94,1.75 -12.86,1.75 C-10.78,1.75 -10.78,-1.55 -12.86,-1.55 Z
+                M-8.28,-5.3 H-6.28 V3.35 H-8.28 Z
+                M-5.08,-3.15 H-3.18 V-2.46 Q-2.5,-3.3 -1.26,-3.3 C2.86,-3.3 2.86,3.5 -1.26,3.5 Q-2.5,3.5 -3.1,2.7 V5.45 H-5.08 Z
+                M-1.67,-1.55 C-3.75,-1.55 -3.75,1.75 -1.67,1.75 C0.41,1.75 0.41,-1.55 -1.67,-1.55 Z
+                M2.77,-5.3 H4.74 V-2.43 Q5.4,-3.3 6.65,-3.3 Q9,-3.3 9,-0.65 V3.35 H7.02 V-0.18 Q7.02,-1.53 5.94,-1.53 Q4.74,-1.53 4.74,-0.03 V3.35 H2.77 Z
+                M14.76,-3.15 H16.66 V3.35 H14.76 V2.67 Q14.11,3.5 12.84,3.5 C8.76,3.5 8.76,-3.3 12.84,-3.3 Q14.11,-3.3 14.76,-2.46 Z
+                M13.25,-1.55 C11.17,-1.55 11.17,1.75 13.25,1.75 C15.33,1.75 15.33,-1.55 13.25,-1.55 Z" />
+    </group>
+</vector>

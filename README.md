@@ -4,14 +4,16 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：工程准备完成，[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)已上线。** 网站只展示开发状态和经过审核的进度快照。产品开发待开始，尚无正式应用、可连接的后端或应用发布版本。旧预览只供设计对照。
+**当前：A-01 已验收，A-02 只读设备状态待本人验收。** [主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。独立 Alpha 仅在本地验证，尚无正式应用、可连接的后端或应用发布版本。旧预览只供设计对照。
 
 | 我要做什么 | 入口 |
 |---|---|
 | 看进度、阻塞和验收安排 | [公开进度快照](https://dev.tankei.yunobase.com/progress/) · [本地进度页](docs/work/index.html) · [任务源文件](docs/work/tasks.json) |
 | 了解首版范围和实际交付 | [阶段与风险](docs/development/scope.md) · [版本日志](docs/版本日志.md) |
 | 第一次运行 | [快速开始](docs/development/quickstart.md) · [工程自检记录](docs/quality/preparation.md) |
-| 准备第一块界面 | [设计基线](docs/design/README.md) · [首个实施计划](docs/plans/2026-12-22-design-baseline.md) |
+| 验收 A-02 设备状态 | [Web 验收页](apps/web/alpha/status.html) · [主控构建](apps/controller/README.md) · [功能说明](docs/features/device-status/README.md) · [两端实测](docs/quality/a-02-status.md) |
+| 查看 A-01 设计基线 | [Web 验收页](apps/web/alpha/baseline.html) · [设计基线](docs/design/README.md) · [两端实测](docs/quality/a-01-theme.md) |
+| 查看 A-01 样式参考 | [APP 与 Web 预览（未定稿）](apps/web/alpha/theme.html) · [调整记录](docs/features/theme/README.md) |
 | 使用碳壳 Logo | [品牌资源](assets/brand/README.md) · [图标总览](assets/brand/preview.png) · [动效预览](assets/brand/06-motion-v2/tankei-motion-v2-preview.html) |
 | 理解任务如何流转 | [工程地图](docs/architecture/map.md) · [接收任务的功能卡](docs/features/task-receipt/README.md) |
 | 找文档、测试或协作规则 | [文档导航](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [安全边界](SECURITY.md) |

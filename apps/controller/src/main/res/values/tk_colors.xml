@@ -1,0 +1,13 @@
+<resources>
+    <color name="tk_bg">#f5f5f5</color>
+    <color name="tk_paper">#ffffff</color>
+    <color name="tk_ink">#202020</color>
+    <color name="tk_muted">#606060</color>
+    <color name="tk_line">#dcdcdc</color>
+    <color name="tk_bar">#e8e8e8</color>
+    <color name="tk_accent">#74b9ff</color>
+    <color name="tk_accent_hover">#94c9ff</color>
+    <color name="tk_on_accent">#111111</color>
+    <color name="tk_action_text">#195996</color>
+    <color name="tk_soft">#e5f2ff</color>
+</resources>

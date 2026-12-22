@@ -10,6 +10,13 @@
 !/assets/
 /assets/*
 !/assets/brand/
+!/apps/
+/apps/*
+!/apps/controller/
+!/apps/web/
+!/packages/
+/packages/*
+!/packages/design/
 !/contracts/
 !/scripts/
 !/tests/
@@ -46,6 +53,9 @@
 **/.idea/
 **/.vscode/
 **/.gradle/
+**/.kotlin/
+**/.cxx/
+**/captures/
 **/.venv/
 **/__pycache__/
 **/node_modules/

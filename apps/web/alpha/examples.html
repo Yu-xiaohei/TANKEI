@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>外观对照 · TANKEI</title>
+<style>
+  :root {
+    --g01:#111111; --g02:#191919; --g03:#242424; --g04:#2c2c2c;
+    --g05:#343434; --g06:#404040; --g07:#505050; --g08:#666666;
+    --g09:#808080; --g10:#999999; --g11:#bcbcbc; --g12:#cccccc;
+    --g13:#dedede; --g14:#e8e8e8; --g15:#f5f5f5; --g16:#ffffff;
+    --warm:#f5f3ee; --accent:#74b9ff; --gain:.33;
+    /* Decorative light only. Control states still use the single blue accent. */
+    --mist:#83c6d8; --ice:#86acfa; --lilac:#bea3ed; --rose:#ed9db8; --peach:#f1bf96;
+    color-scheme:dark;
+    --base:var(--g03); --ink:var(--g15); --muted:var(--g11); --line:var(--g06);
+    --inset:var(--g02); --surface:var(--g04); --raised:var(--g05);
+    --switch:var(--g08); --edge:var(--g10); --focus:var(--accent); --selected:var(--g06);
+    --rim:#ffffff32; --shade:#0003; --lit:#ffffff10;
+    font:100%/1.5 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;
+    letter-spacing:0;
+  }
+  :root[data-theme="light"] {
+    color-scheme:light;
+    --base:var(--warm); --ink:var(--g03); --muted:var(--g07); --line:var(--g13);
+    --inset:var(--g14); --surface:var(--g15); --raised:var(--g16);
+    --switch:var(--g10); --edge:var(--g08); --focus:#195996; --selected:var(--g16);
+    --rim:#ffffffea; --shade:#0001; --lit:#ffffff55;
+  }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--base); color:var(--ink) }
+  form { width:min(1160px,100% - 48px); margin:auto; padding:24px 0 32px }
+  h1,h2,p,fieldset { padding:0; margin:0; border:0; min-width:0 }
+  h1 { font-size:1rem; font-weight:500; color:var(--muted) }
+  h2 { font-size:1.125rem; line-height:1.45; font-weight:600 }
+  header,.brand,.controls,fieldset,label,button,.caption,.row,.glass,.spectrum { display:flex; align-items:center }
+  header,.caption,.spectrum,.row { justify-content:space-between; gap:12px }
+  header { flex-wrap:wrap; padding-bottom:22px; border-bottom:1px solid var(--line) }
+  .brand { gap:12px; flex-wrap:wrap }
+  .brand svg { width:42px; height:auto }
+  .mark { fill:var(--warm) }
+  [data-theme="light"] .mark { fill:var(--g03) }
+  strong { font-size:1.25rem; font-weight:650 }
+  .brand i { height:20px; border-left:1px solid var(--edge); margin-inline:4px }
+  .controls { gap:8px; max-width:100%; flex-wrap:wrap }
+  .gain { gap:12px; margin-right:18px; font-size:.875rem; color:var(--muted); white-space:nowrap }
+  .gain output { width:5ch; font-variant-numeric:tabular-nums; text-align:end }
+  .gain:has(:disabled) { opacity:.6; cursor:default }
+  .icon { width:20px; height:20px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8;
+    stroke-linejoin:round; stroke-linecap:round }
+  label,button,input { cursor:pointer }
+  label,button { position:relative; min-width:48px; min-height:48px; justify-content:center }
+  button { font:inherit; border:0; background:none; color:var(--muted); border-radius:6px; padding:0 }
+  button:hover,.modes label:hover { background:var(--lit); color:var(--ink) }
+  input:is([type=radio],[type=checkbox]) { position:absolute; inset:0; margin:0; opacity:0; width:100%; height:100% }
+  label:has(:focus-visible),button:focus-visible,input[type=range]:focus-visible {
+    outline:3px solid var(--focus); outline-offset:3px; z-index:1;
+  }
+  .modes { background:var(--inset); padding:3px; border-radius:8px }
+  .modes label { gap:8px; padding:0 16px; border-radius:6px; font-size:.875rem; color:var(--muted) }
+  .modes label:has(:checked) { background:var(--selected); color:var(--ink); font-weight:600; box-shadow:0 1px 5px var(--shade) }
+  .modes .icon { width:18px; height:18px }
+  .grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; padding:28px 0 32px }
+  .caption { margin:0 2px 14px }
+  .caption h2 { display:flex; align-items:center; gap:12px }
+  [data-sample=B] .caption h2::after { content:"已选"; color:var(--focus); font-size:.75rem; font-weight:500 }
+  .caption b { font:500 .875rem/1.5 Consolas,monospace; color:var(--muted) }
+  .chip { display:flex; align-items:center; gap:7px; color:var(--muted); font:.8125rem/1.5 Consolas,monospace }
+  .chip::before { content:""; width:14px; height:14px; border-radius:3px; background:var(--panel); border:1px solid var(--edge) }
+  article { --panel:var(--base); --divider:var(--line); --size:1rem; --weight:400; --blur:12px; --density:63%; --intensity:.56 }
+  article[data-sample="B"] { --panel:var(--surface); --blur:18px; --density:52%; --intensity:.85 }
+  article[data-sample="C"] { --panel:var(--raised); --divider:var(--g07); --blur:14px; --density:44%; --intensity:1 }
+  [data-theme="light"] article[data-sample="C"] { --divider:var(--g12) }
+  article:has(.bold:checked) { --weight:700 }
+  article:has(.contrast:checked) { --divider:var(--edge); --muted:var(--ink) }
+  [data-theme="dark"] article:has(.contrast:checked) { --ink:var(--g16) }
+  [data-theme="light"] article:has(.contrast:checked) { --ink:var(--g01) }
+  .screen { overflow:hidden; border-radius:8px; background:var(--panel); border:1px solid var(--divider);
+    font-size:var(--size); font-weight:var(--weight) }
+  .scene { position:relative; isolation:isolate; display:flex; flex-direction:column; gap:82px;
+    padding:24px 16px 16px; background:var(--base); color:var(--ink) }
+  canvas { position:absolute; z-index:-1; inset:auto 0 0; width:100%; height:180px; opacity:0; pointer-events:none;
+    mask-image:linear-gradient(transparent,black 30%,black 92%,transparent) }
+  .clock { align-self:center; display:grid; gap:2px; justify-items:center; text-align:center }
+  time { font:300 3.75rem/1.1 "Segoe UI Variable Display","Segoe UI",sans-serif; font-variant-numeric:tabular-nums }
+  article:has(.bold:checked) time { font-weight:600 }
+  .date { font-size:.875em; line-height:1.5 }
+  .glass { position:relative; gap:14px; padding:8px 16px; border-radius:8px; background:var(--panel);
+    border:1px solid var(--divider); color:var(--ink); min-height:64px; flex-wrap:wrap }
+  .glass output { font:inherit; font-size:.875em; font-variant-numeric:tabular-nums; white-space:nowrap }
+  input[type=range] { appearance:none; margin:0; height:48px; min-width:48px; width:0; flex:1 1 60px;
+    background:linear-gradient(to right,var(--focus) var(--progress,33.33%),var(--edge) 0) center / 100% 3px no-repeat }
+  .gain input[type=range] { width:128px; flex:1 1 auto }
+  input[type=range]::-webkit-slider-thumb { appearance:none; width:18px; height:18px; border-radius:50%;
+    background:var(--accent); border:2px solid var(--ink); box-shadow:0 1px 5px var(--shade) }
+  input[type=range]::-moz-range-thumb { width:16px; height:16px; border-radius:50%; background:var(--accent); border:2px solid var(--ink) }
+  input[type=range]:disabled { cursor:default }
+  @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)) {
+    @media not ((prefers-reduced-transparency:reduce) or (prefers-contrast:more) or (forced-colors:active)) {
+      article:has(.frost:checked) canvas { opacity:calc(var(--gain) * var(--intensity)) }
+      article:has(.frost:checked) .glass {
+        --spectrum:linear-gradient(112deg,var(--mist),var(--ice) 23%,var(--lilac) 51%,var(--rose) 78%,var(--peach));
+        background:linear-gradient(115deg,var(--lit),transparent 50%,#ffffff06),
+          color-mix(in srgb,var(--panel) var(--density),transparent);
+        -webkit-backdrop-filter:blur(var(--blur)) saturate(85%);
+        backdrop-filter:blur(var(--blur)) saturate(85%);
+        border-color:var(--hover-rim,var(--rim));
+        box-shadow:0 8px 20px var(--shade),inset 0 1px #ffffff0d,inset 0 -1px #0001;
+      }
+      article:has(.frost:checked) .glass::before {
+        content:""; position:absolute; inset:-1px; padding:1px; border-radius:inherit; pointer-events:none;
+        background:var(--spectrum);
+        opacity:calc(var(--gain) * var(--intensity));
+        -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+        -webkit-mask-composite:xor;
+        mask-composite:exclude;
+      }
+      article:has(.frost:checked) .glass::after {
+        content:""; position:absolute; inset:0; z-index:-1; border-radius:inherit; pointer-events:none;
+        background:var(--spectrum); opacity:calc(var(--gain) * var(--intensity) * .32);
+        mask-image:linear-gradient(black,transparent 74%);
+      }
+    }
+  }
+  .glass:hover,:root[data-state="hover"] .glass { --hover-rim:var(--edge); border-color:var(--edge) }
+  .settings { padding:4px 20px }
+  .row { min-height:64px; padding-block:8px; gap:14px }
+  .row + .row { border-top:1px solid var(--divider) }
+  .row .icon { color:var(--muted) }
+  .row span { margin-right:auto }
+  .row i { flex:none; width:42px; height:24px; border:1px solid var(--edge); background:var(--switch);
+    border-radius:24px; padding:3px }
+  .row i::before { content:""; display:block; width:16px; height:16px; background:var(--g16); border-radius:50%;
+    box-shadow:0 1px 2px #0003 }
+  .row :checked + i { background:var(--accent); border-color:var(--focus) }
+  .row :checked + i::before { transform:translateX(18px); background:var(--g01) }
+  .row:hover i { outline:2px solid var(--edge); outline-offset:2px }
+  .row:has(:disabled) { cursor:default; color:var(--muted) }
+  .row :disabled { cursor:default }
+  .row :disabled + i { outline:none; border-style:dashed; background:var(--panel) }
+  .row :disabled + i::before { background:var(--edge); transform:none }
+  @media (prefers-reduced-motion:no-preference) { .row i::before { transition:transform .16s ease } }
+  .palette { border-top:1px solid var(--line); padding-top:22px }
+  .spectrum { flex-wrap:wrap; margin-bottom:14px }
+  .spectrum h2 { font-size:1rem }
+  small { font-weight:400; font-size:.875rem; color:var(--muted); margin-left:8px }
+  #tone { font:.875rem/1.5 Consolas,monospace; color:var(--muted) }
+  #tones { display:grid; grid-template-columns:repeat(16,minmax(0,1fr)); gap:3px }
+  #tones label { border-radius:4px; font: .75rem/1.5 Consolas,monospace; box-shadow:inset 0 0 0 1px #8883 }
+  #tones label:has(:checked)::after { content:""; position:absolute; bottom:6px; width:16px; height:2px; background:currentColor }
+  #tones label:hover { box-shadow:inset 0 0 0 2px currentColor }
+  @media (max-width:999px) {
+    .grid { grid-template-columns:minmax(0,1fr); gap:32px }
+    form { width:min(520px,100% - 32px); padding-top:16px }
+    #tones { grid-template-columns:repeat(8,minmax(0,1fr)) }
+    header { padding-bottom:16px }
+    .controls { width:100% }
+    .gain { flex:1 1 204px; margin-right:0 }
+    .gain input[type=range] { width:68px }
+    .modes { margin-left:auto }
+  }
+  @media (max-width:440px) {
+    #tones { grid-template-columns:repeat(4,minmax(0,1fr)) }
+    .modes,.modes label { flex:1 }
+    .gain { flex-basis:100%; order:1 }
+    .modes label { padding:0 6px }
+    .controls { flex-basis:100% }
+    .settings { padding-inline:16px }
+    .scene { padding-inline:12px }
+    .glass { gap:10px; padding-inline:12px }
+  }
+  @media (max-width:24em) {
+    .modes .icon { display:none }
+    .caption h2 { gap:6px }
+    .chip::before { display:none }
+  }
+  @media (forced-colors:active) {
+    .row i,.chip::before,canvas { display:none }
+    input:is([type=radio],[type=checkbox]) { position:static; width:20px; height:20px; opacity:1 }
+    input[type=range] { appearance:auto }
+    #tones label { outline:1px solid; flex-wrap:wrap }
+    .mark { fill:CanvasText }
+  }
+</style>
+</head>
+<body>
+<!-- Lucide 0.468.0: Sun, Moon, RotateCcw, Type, Layers, Bold, Contrast. ISC License
+Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. -->
+<form autocomplete="off">
+  <header>
+    <div class="brand">
+      <svg viewBox="150 250 724 570" aria-hidden="true">
+        <g class="mark" transform="translate(512 538) scale(1.54) translate(-391 -373)">
+          <path d="M 253 210 H 594 Q 606 210 600 221 L 548 291 Q 539 303 524 303 H 465 Q 457 303 452 310 L 289 531 Q 283 539 274 535 Q 268 533 268 523 V 420 Q 268 409 277 398 L 353 303 H 184 Q 173 303 180 293 L 228 225 Q 239 210 253 210 Z"/>
+          <path d="M 464 359 Q 468 355 472 361 L 576 517 Q 580 526 570 526 H 453 Q 446 526 442 520 L 399 460 Q 394 453 400 445 L 464 359 Z"/>
+        </g>
+      </svg>
+      <strong>TANKEI</strong><i aria-hidden="true"></i><h1>外观对照</h1>
+    </div>
+    <div class="controls">
+      <label class="gain">彩光
+        <input type="range" id="gain" min="0" max="100" step="5" value="30" aria-label="彩光强度">
+        <output for="gain">30%</output>
+      </label>
+      <fieldset class="modes" aria-label="底色">
+        <label><input type="radio" name="theme" value="dark" checked>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>碳岩灰
+        </label>
+        <label><input type="radio" name="theme" value="light">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-17.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2M20 12h2m-15.66 5.66-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>暖白
+        </label>
+      </fieldset>
+      <button type="button" title="重置示例" aria-label="重置示例">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5"/></svg>
+      </button>
+    </div>
+  </header>
+  <main>
+    <div class="grid"></div>
+    <section class="palette" aria-labelledby="scale">
+      <div class="spectrum">
+        <h2 id="scale">中性灰阶<small>16 阶</small></h2>
+        <output id="tone" aria-live="polite"></output>
+      </div>
+      <fieldset id="tones" aria-label="中性灰阶"></fieldset>
+    </section>
+  </main>
+</form>
+<template>
+  <article>
+    <div class="caption">
+      <h2><b></b><span></span></h2>
+      <span class="chip" title="内容面色号"></span>
+    </div>
+    <div class="screen">
+      <div class="scene">
+        <canvas aria-hidden="true" width="900" height="450"></canvas>
+        <div class="clock">
+          <time data-contrast datetime="09:41">09:41</time>
+          <span class="date" data-contrast>12 月 22 日　星期二</span>
+        </div>
+        <label class="glass">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>
+          <input type="range" min="14" max="20" value="16" step="1" aria-label="字号">
+          <output data-contrast>16 px</output>
+        </label>
+      </div>
+      <div class="settings">
+        <label class="row">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83zM2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg>
+          <span data-contrast>局部磨砂</span><input type="checkbox" class="frost" role="switch"><i></i>
+        </label>
+        <label class="row">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg>
+          <span data-contrast>加粗文字</span><input type="checkbox" class="bold" role="switch"><i></i>
+        </label>
+        <label class="row">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 18a6 6 0 0 0 0-12v12z"/></svg>
+          <span data-contrast>增强对比度</span><input type="checkbox" class="contrast" role="switch"><i></i>
+        </label>
+      </div>
+    </div>
+  </article>
+</template>
+<script>
+  const root = document.documentElement;
+  const form = document.querySelector('form');
+  const query = new URLSearchParams(location.search);
+  if (query.get('state') === 'hover') root.dataset.state = 'hover';
+  if (query.get('reduced') === '1') root.dataset.reduced = '';
+  const color = key => getComputedStyle(root).getPropertyValue('--' + key).trim().toUpperCase();
+
+  // Anchor the light to the top of the frosted rail. The wide pass diffuses the
+  // color into the background; the narrow pass catches the lip of the glass.
+  const lights = {
+    A: { curve:'M-50 298 C190 218 530 282 950 244', spread:48, edge:10 },
+    B: { curve:'M-50 252 C210 119 376 360 618 230 S850 218 950 255', spread:70, edge:18 },
+    C: { curve:'M-50 160 C230 390 397 57 690 219 S877 195 950 170', spread:76, edge:9 }
+  };
+  function draw(article) {
+    const canvas = article.querySelector('canvas');
+    const ctx = canvas.getContext('2d');
+    const { curve, spread, edge } = lights[article.dataset.sample];
+    const band = new Path2D(curve);
+    const tint = ctx.createLinearGradient(0,0,canvas.width,0);
+    for (const [stop,key] of [[0,'mist'],[.22,'ice'],[.49,'lilac'],[.77,'rose'],[1,'peach']]) {
+      tint.addColorStop(stop,color(key));
+    }
+    ctx.strokeStyle = tint;
+    for (const [width,blur,alpha] of [[spread*2.2,spread,.84],[spread,spread*.4,.72],[edge,edge*.8,.94]]) {
+      ctx.lineWidth = width;
+      ctx.filter = `blur(${blur}px)`;
+      ctx.globalAlpha = alpha;
+      ctx.stroke(band);
+    }
+    // Dither the translucent falloff once, not on every input or theme change.
+    const image = ctx.getImageData(0,0,canvas.width,canvas.height);
+    let seed = 17;
+    for (let i = 3; i < image.data.length; i += 4) {
+      seed = seed * 16807 % 2147483647;
+      if (image.data[i]) image.data[i] += (seed/2147483647 - .5) * 10;
+    }
+    ctx.putImageData(image,0,0);
+  }
+
+  const solid = matchMedia('(prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active)');
+  const supportsGlass = CSS.supports('(backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))');
+  const gain = document.getElementById('gain');
+  function updateGain() {
+    gain.disabled = !form.querySelector('.frost:checked');
+    // Compress the bright end so even the strongest preset leaves the text readable.
+    const level = gain.valueAsNumber / 100;
+    root.style.setProperty('--gain', level * (1.25 - .5 * level));
+    gain.style.setProperty('--progress', `${gain.value}%`);
+    gain.setAttribute('aria-valuetext', `${gain.value}%`);
+    gain.nextElementSibling.value = `${gain.value}%`;
+  }
+  gain.addEventListener('input',updateGain);
+  const samples = Object.entries({A:'微光',B:'柔雾',C:'浮光'}).map(([id,name]) => {
+    const article = document.querySelector('template').content.firstElementChild.cloneNode(true);
+    article.dataset.sample = id;
+    article.querySelector('h2 b').textContent = id;
+    article.querySelector('h2 span').textContent = name;
+    article.setAttribute('aria-label',`${id} ${name}`);
+    const frost = article.querySelector('.frost');
+    const contrast = article.querySelector('.contrast');
+    frost.defaultChecked = true;
+    let preferred = frost.defaultChecked;
+    function syncGlass() {
+      frost.disabled = !supportsGlass || solid.matches || root.hasAttribute('data-reduced') || contrast.checked;
+      frost.checked = preferred && !frost.disabled;
+      frost.parentElement.title = frost.disabled ? '当前对比度、透明度或浏览器设置要求使用实色' : '';
+      updateGain();
+    }
+    frost.addEventListener('change',() => { preferred = frost.checked; updateGain() });
+    contrast.addEventListener('change',syncGlass);
+    solid.addEventListener('change',syncGlass);
+    const size = article.querySelector('input[type=range]');
+    function resize() {
+      article.style.setProperty('--size', `${size.value / 16}rem`);
+      size.style.setProperty('--progress', `${100*(size.value-size.min)/(size.max-size.min)}%`);
+      size.setAttribute('aria-valuetext', `${size.value} px`);
+      article.querySelector('output').value = `${size.value} px`;
+    }
+    size.addEventListener('input',resize);
+    document.querySelector('.grid').append(article);
+    draw(article);
+    return { article, reset() { preferred = frost.defaultChecked; resize(); syncGlass() } };
+  });
+  const tone = document.getElementById('tone');
+  const tones = document.getElementById('tones');
+  for (let index = 1; index <= 16; index++) {
+    const n = String(index).padStart(2,'0');
+    const hex = color(`g${n}`);
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    label.style.backgroundColor = hex;
+    label.style.color = index < 9 ? 'var(--g16)' : 'var(--g01)';
+    label.title = hex;
+    radio.type = 'radio';
+    radio.name = 'gray';
+    radio.value = `G${n}  ${hex}`;
+    radio.setAttribute('aria-label',radio.value);
+    radio.defaultChecked = index === 3;
+    label.append(radio, n);
+    tones.append(label);
+  }
+  function showTone() { tone.value = form.elements.gray.value }
+  function theme() {
+    root.dataset.theme = form.elements.theme.value;
+    for (const { article } of samples) {
+      article.querySelector('.chip').textContent = getComputedStyle(article).getPropertyValue('--panel').trim().toUpperCase();
+    }
+  }
+  document.querySelector('.modes').addEventListener('change',theme);
+  tones.addEventListener('change',showTone);
+  function reset() {
+    form.reset();
+    for (const sample of samples) sample.reset();
+    showTone();
+    theme();
+  }
+  form.querySelector('button').addEventListener('click',reset);
+  reset();
+  if (query.has('t') && Number.isFinite(Number(query.get('t')))) {
+    for (const animation of document.getAnimations()) {
+      animation.currentTime = Number(query.get('t'))*1000;
+      animation.pause();
+    }
+  }
+  window.__ready = true;
+</script>
+</body>
+</html>

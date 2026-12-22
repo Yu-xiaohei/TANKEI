@@ -10,7 +10,7 @@
 |---|---|---|
 | `scripts/`、`tests/`、`docs/work/` | 工程维护 | 对应模块负责人，验收口径变更由本人决定 |
 | `contracts/`、未来的核心服务 | 核心服务 | 连接适配、权限治理 |
-| `docs/design/`、未来的手机与网页组件 | 界面设计 | 两端负责人和本人 |
+| `docs/design/`、`packages/design/`、`apps/controller/`、`apps/web/` | 界面设计 | 两端负责人和本人 |
 | 设备、记忆、监护与部署 | 各自模块负责人 | 权限治理和本人；不得自批扩权 |
 | 发布、预算与重要变更 | 项目所有者 | 他人只提供建议与证据，未指定替补 |
 
@@ -33,7 +33,7 @@
 | 本次接触的材料 | 来源及状态 | 处理 |
 |---|---|---|
 | 工程准备命令与进度页 | Node.js 内置模块、浏览器原生控件；无新增运行包 | 不随工程打包运行时 |
-| 进度页外观图标 | [模板](scripts/board.html)内嵌 Lucide 0.468.0 的 Sun、Moon、Monitor，标明 ISC | 保留来源与许可声明；替换时复核图标许可 |
+| 进度页和 Web Alpha 外观图标 | [模板](scripts/board.html)、[界面预览](apps/web/alpha/theme.html)、[原验收页](apps/web/alpha/baseline.html)与[设备状态](apps/web/alpha/status.html)内嵌 Lucide 0.468.0 的 Sun、Moon、Monitor 等图标，标明 ISC | 保留来源与许可声明；替换时复核图标许可 |
 | TK 标志及动效 V2 | 本人提供的[品牌素材](assets/brand/README.md) | 仅限本项目使用。保留母版，对外分发前另核授权 |
 | 两份文档参考及旧预览 | 本地提供，分发权未核定 | 不默认跟踪或再分发，选用代码、图标、字体前另核许可 |
 | 原标签画布工具 | 原锁文件记录 X6 2.18.1、esbuild 0.25.12 为 MIT，Lucide 0.468.0 为 ISC | 仅保留本地原物。上述为直接依赖元数据，不代表已核完传递依赖、素材和声明义务 |

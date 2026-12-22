@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name" translatable="false">TANKEI</string>
+    <style name="Theme.Tankei" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/tk_bg</item>
+        <item name="android:statusBarColor">@color/tk_bg</item>
+        <item name="android:navigationBarColor">@color/tk_bg</item>
+        <item name="android:windowLightStatusBar">?android:attr/isLightTheme</item>
+        <item name="android:windowLightNavigationBar">?android:attr/isLightTheme</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">@color/tk_action_text</item>
+        <item name="android:textColorPrimary">@color/tk_ink</item>
+        <item name="android:textColorSecondary">@color/tk_muted</item>
+    </style>
+</resources>

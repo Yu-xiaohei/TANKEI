@@ -1,0 +1,67 @@
+plugins {
+    id 'com.android.application' version '9.1.1'
+}
+
+def brandResources = layout.buildDirectory.dir('generated/brand/res')
+def copyBrandResources = tasks.register('copyBrandResources', Copy) {
+    into brandResources
+    from('../../assets/brand/02-app/tankei-app-light-192.png') {
+        into 'drawable-nodpi'
+        rename { 'brand_logo.png' }
+    }
+    from('../../assets/brand/02-app/tankei-app-dark-192.png') {
+        into 'drawable-night-nodpi'
+        rename { 'brand_logo.png' }
+    }
+}
+
+def alphaAssets = layout.buildDirectory.dir('generated/alpha/assets')
+def copyAlphaPreview = tasks.register('copyAlphaPreview', Sync) {
+    into alphaAssets
+    from('../..') {
+        include 'apps/web/alpha/theme.html', 'apps/web/alpha/preview.css', 'apps/web/alpha/preview.js',
+                'apps/web/theme.css', 'assets/brand/03-web/tankei-web-auto-theme.svg',
+                'packages/design/status.json'
+    }
+}
+
+android {
+    namespace = 'com.yunobase.tankei.console'
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = 'com.yunobase.tankei.console'
+        minSdk = 33
+        targetSdk = 35
+        versionCode = 3
+        versionName = 'v0.1.0.0-alpha002.1.1222'
+        testInstrumentationRunner = 'com.yunobase.tankei.console.test_device_summary'
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = '.alpha'
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        encoding = 'UTF-8'
+    }
+
+    sourceSets.main.res.srcDir(brandResources.get().asFile)
+    sourceSets.debug.assets.srcDir(alphaAssets.get().asFile)
+}
+
+tasks.matching { it.name == 'preDebugBuild' }.configureEach {
+    dependsOn copyAlphaPreview
+}
+
+tasks.named('preBuild').configure {
+    dependsOn copyBrandResources
+}

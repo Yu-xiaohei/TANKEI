@@ -1,0 +1,89 @@
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f5f5;
+  --paper: #ffffff;
+  --ink: #202020;
+  --muted: #606060;
+  --line: #dcdcdc;
+  --bar: #e8e8e8;
+  --accent: #74b9ff;
+  --accent-hover: #94c9ff;
+  --on-accent: #111111;
+  --action-text: #195996;
+  --soft: #e5f2ff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    color-scheme: dark;
+    --bg: #141414;
+    --paper: #222222;
+    --ink: #f4f4f4;
+    --muted: #bcbcbc;
+    --line: #434343;
+    --bar: #353535;
+    --accent: #74b9ff;
+    --accent-hover: #94c9ff;
+    --on-accent: #111111;
+    --action-text: #a6d2ff;
+    --soft: #20354a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #141414;
+  --paper: #222222;
+  --ink: #f4f4f4;
+  --muted: #bcbcbc;
+  --line: #434343;
+  --bar: #353535;
+  --accent: #74b9ff;
+  --accent-hover: #94c9ff;
+  --on-accent: #111111;
+  --action-text: #a6d2ff;
+  --soft: #20354a;
+}
+@supports (backdrop-filter: blur(1px)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    html .frost {
+      background: linear-gradient(110deg, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
+        color-mix(in srgb, var(--paper) 89%, transparent);
+      backdrop-filter: blur(16px) saturate(65%);
+    }
+  }
+}
+@media (forced-colors: active) {
+  html .frost { background: Canvas; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) and (forced-colors: none) {
+  html .frost { background: var(--paper); backdrop-filter: none; }
+}
+:root {
+  --size-display: 1.875rem;
+  --line-display: 1.4;
+  --weight-display: 600;
+  --size-title: 1.5rem;
+  --line-title: 1.4166666666666667;
+  --weight-title: 600;
+  --size-section: 1.25rem;
+  --line-section: 1.4;
+  --weight-section: 600;
+  --size-subhead: 1.125rem;
+  --line-subhead: 1.4444444444444444;
+  --weight-subhead: 500;
+  --size-body: 1rem;
+  --line-body: 1.5;
+  --weight-body: 400;
+  --size-label: 0.875rem;
+  --line-label: 1.5;
+  --weight-label: 500;
+  --size-caption: 0.75rem;
+  --line-caption: 1.5;
+  --weight-caption: 400;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-xxl: 32px;
+  --touch: 48px;
+}

@@ -1,0 +1,6 @@
+<resources>
+    <color name="status_surface">#2C2C2C</color>
+    <color name="status_blush">#3A3236</color>
+    <color name="status_mist">#363440</color>
+    <color name="status_ice">#303D41</color>
+</resources>

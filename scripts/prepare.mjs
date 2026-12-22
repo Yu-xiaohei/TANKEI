@@ -15,7 +15,10 @@ if (process.argv.length > (write ? 3 : 2)) throw new Error('用法：node script
 const work = JSON.parse(read('docs/work/tasks.json'));
 const outputs = new Map([
   ['docs/work/index.html', renderBoard(work, root,
-    read('scripts/board.html').replace('/*PALETTE*/', theme))]
+    read('scripts/board.html').replace('/*PALETTE*/', theme))],
+  // A local file:// preview cannot rely on fetch() to read its sibling JSON.
+  ['apps/web/alpha/status-data.js', '// Generated from packages/design/status.json by scripts/prepare.mjs\n' +
+    `const statusExamples = ${read('packages/design/status.json').trim()};\n`]
 ]);
 const source = 'outputs/open-source-docs/README.md';
 if (existsSync(source)) {
@@ -26,7 +29,8 @@ if (existsSync(source)) {
 }
 
 function checkLinks() {
-  const files = ['README.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','SECURITY.md','scripts/README.md','contracts/README.md','assets/brand/README.md'];
+  const files = ['README.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','SECURITY.md','scripts/README.md',
+    'contracts/README.md','assets/brand/README.md','apps/web/README.md','apps/controller/README.md'];
   for (const path of readdirSync('docs', {recursive:true})) {
     if (!path.endsWith('.md') || path.startsWith(`archive${sep}notion-`) ||
         (!existsSync(source) && path.endsWith('.local.md'))) continue;
@@ -42,7 +46,9 @@ function checkExclusions() {
   if (!existsSync('.git')) return console.log('未初始化 Git，跳过私有目录排除检查');
   const probes = ['private/contacts/example.xlsx','docs/architecture/local.md','docs/log.md',
     '.codex-attachments/example.txt','archive/preview-20261217/README.md','tools/tag-map/index.html',
-    'outputs/open-source-docs/templates.md','docs/work/reference.local.md','contracts/.env','tests/fixture.key'];
+    'outputs/open-source-docs/templates.md','docs/work/reference.local.md','contracts/.env','tests/fixture.key',
+    'apps/controller/local.properties','apps/controller/build/example.xml','apps/controller/.gradle/cache',
+    'apps/web/.env','packages/design/.env','output/test_a01/example.apk'];
   const git = args => execFileSync('git', args, {encoding:'utf8'}).trim();
   const ignored = git(['check-ignore','--no-index','--',...probes]).split(/\r?\n/);
   if (ignored.length !== probes.length) throw new Error('存在未排除的私有路径，请检查 .gitignore');
@@ -66,4 +72,4 @@ for (const [file, contents] of outputs) {
   writeFileSync(file, contents);
   console.log(`已生成 ${file}`);
 }
-console.log(`工程检查通过：${work.tasks.length} 项任务。仅限开发准备，不代表产品联测通过。`);
+console.log(`工程检查通过：${work.tasks.length} 项任务。浏览器、主控和产品联测另行验证。`);
