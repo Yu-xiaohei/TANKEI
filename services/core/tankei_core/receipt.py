@@ -41,14 +41,25 @@ def _unique(pairs):
     return data
 
 
-def decode(raw):
+def decode(raw, *, change=False):
     if not raw or len(raw) > MAX_BYTES:
         raise BadRequest
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
-        if not isinstance(data, dict) or data.keys() != {"request_id", "thread_ref", "goal"}:
+        if not isinstance(data, dict):
+            raise BadRequest
+        if change:
+            if data.keys() not in ({"request_id", "revision", "goal"}, {"request_id", "revision", "stop"}):
+                raise BadRequest
+            if type(data["revision"]) is not int or not 1 <= data["revision"] < 2**31 - 1:
+                raise BadRequest
+            if "stop" in data and data["stop"] is not True:
+                raise BadRequest
+        elif data.keys() != {"request_id", "thread_ref", "goal"}:
             raise BadRequest
         for key, value in data.items():
+            if key in ("revision", "stop"):
+                continue
             if not isinstance(value, str) or not value.strip() or "\0" in value:
                 raise BadRequest
             if len(value.encode()) > (MAX_BYTES if key == "goal" else 512):
@@ -67,6 +78,12 @@ def receipt(body, row, *, created=False):
     return (201 if created else 200), {"task_id": str(task), "revision": 1}
 
 
+def lock_request(conn, source, request_id):
+    # Creation and changes share one request namespace, across both tables.
+    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                 (json.dumps([source, request_id]),))
+
+
 def submit(config, headers, raw):
     with transaction(config) as conn:
         identity = identify(conn, headers)
@@ -76,6 +93,9 @@ def submit(config, headers, raw):
         if body["thread_ref"] != identity.thread_ref:
             return DENIED
         key = (identity.source, body["request_id"])
+        lock_request(conn, *key)
+        if conn.execute("SELECT 1 FROM tankei.task_changes WHERE source=%s AND request_id=%s", key).fetchone():
+            return CONFLICT
         row = conn.execute("""
             INSERT INTO tankei.tasks (task_id, source, request_id, thread_ref, original_goal)
             VALUES (%s, %s, %s, %s, %s) ON CONFLICT (source, request_id) DO NOTHING

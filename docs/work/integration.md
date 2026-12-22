@@ -1,6 +1,6 @@
 # TANKEI · 集成测试
 
-2026-12-23 · 已通过 2/35 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
+2026-12-23 · 已通过 5/35 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
 
 接通相邻模块后按指定环境实测。隔离服务可以使用虚构输入；需要真机或真实服务的项目不能拿模拟结果替代。
 
@@ -10,9 +10,9 @@
 |---|---|---|---|---|---|---|
 | <a id="int-01"></a>INT-01 | [A-03](index.html#A-03) | **核心与隔离 PostgreSQL**：实际空库迁移、失败回退、重建和最小权限核对，不连接生产库 | 核心服务 | 隔离数据库 | [A-02](index.html#A-02)、[SELF-05](self.md#self-05) | [已通过 · v0.1.0.0-alpha003.1.1223](../quality/a-03-core.md) |
 | <a id="int-02"></a>INT-02 | [A-04](index.html#A-04) | **并发收件与事务**：同时提交同号，核对唯一任务和首事件；改内容冲突，失败整体回滚 | 核心服务 | 隔离数据库 | [A-03](index.html#A-03)、[SELF-06](self.md#self-06)、[INT-01](integration.md#int-01) | [已通过 · v0.1.0.0-alpha004.1.1223](../quality/a-04-receipt.md) |
-| <a id="int-03"></a>INT-03 | [A-05](index.html#A-05) | **进程重启与事件补取**：接单后、结果保存后、回执前三次独立中断，逐次重启核对事件、动作和回执 | 核心服务 | 隔离数据库 | [A-04](index.html#A-04)、[SELF-07](self.md#self-07)、[INT-02](integration.md#int-02) | 待前置 |
-| <a id="int-04"></a>INT-04 | [A-06](index.html#A-06) | **认证入口与会话隔离**：两个会话交错操作，核对撤权、冻结与旧确认被拒后的实际调用数 | 权限治理 | 隔离模块联测 | [A-04](index.html#A-04)、[SELF-08](self.md#self-08)、[INT-02](integration.md#int-02) | 待前置 |
-| <a id="int-05"></a>INT-05 | [A-07](index.html#A-07) | **争用余额与延迟结算**：真实隔离账本并发预留，使用模拟计费回执，核对未决费用、空闲调用与跨期余额 | 权限治理 | 隔离数据库 | [A-04](index.html#A-04)、[SELF-09](self.md#self-09)、[INT-02](integration.md#int-02) | 待前置 |
+| <a id="int-03"></a>INT-03 | [A-05](index.html#A-05) | **进程重启与事件补取**：接单后、结果保存后、回执前三次独立中断，逐次重启核对事件、动作和回执 | 核心服务 | 隔离数据库 | [A-04](index.html#A-04)、[SELF-07](self.md#self-07)、[INT-02](integration.md#int-02) | [已通过 · v0.1.0.0-alpha005.1.1223](../quality/a-05-recovery.md) |
+| <a id="int-04"></a>INT-04 | [A-06](index.html#A-06) | **认证入口与会话隔离**：两个会话交错操作，核对撤权、冻结与旧确认被拒后的实际调用数 | 权限治理 | 隔离模块联测 | [A-04](index.html#A-04)、[SELF-08](self.md#self-08)、[INT-02](integration.md#int-02) | [已通过 · v0.1.0.0-alpha006.1.1223](../quality/a-06-permissions.md) |
+| <a id="int-05"></a>INT-05 | [A-07](index.html#A-07) | **争用余额与延迟结算**：真实隔离账本并发预留，使用模拟计费回执，核对未决费用、空闲调用与跨期余额 | 权限治理 | 隔离数据库 | [A-04](index.html#A-04)、[SELF-09](self.md#self-09)、[INT-02](integration.md#int-02) | [已通过 · v0.1.0.0-alpha007.1.1223](../quality/a-07-budget.md) |
 | <a id="int-06"></a>INT-06 | [A-08](index.html#A-08) | **接单、调度与本地测试工具**：核对重复提交到工具执行只有一次；测试地图返回来源与时间，手机申请为零，仅验证测试工具 | 任务执行 | 隔离模块联测 | [A-05](index.html#A-05)、[A-06](index.html#A-06)、[A-07](index.html#A-07)、[SELF-10](self.md#self-10)、[INT-03](integration.md#int-03)、[INT-04](integration.md#int-04)、[INT-05](integration.md#int-05) | 待前置 |
 | <a id="int-07"></a>INT-07 | [A-09](index.html#A-09) | **Muse 双会话提交与查询**：授权后用两个真实测试会话各自取回结果；记录实际延迟与费用，不串线 | 连接适配 | 真实服务 | [A-08](index.html#A-08)、[SELF-11](self.md#self-11)、[INT-06](integration.md#int-06) | 待前置 |
 | <a id="int-08"></a>INT-08 | [A-10](index.html#A-10) | **断线后手动取回**：离线、重连、环境切换后手动拉取，丢失确认或重复拉取不二次派单 | 连接适配 | 真实服务 | [A-09](index.html#A-09)、[SELF-12](self.md#self-12)、[INT-07](integration.md#int-07) | 待前置 |

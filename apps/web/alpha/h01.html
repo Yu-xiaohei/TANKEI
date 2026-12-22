@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>权限与预算 · H-01 · TANKEI</title>
+  <link rel="icon" href="../../../assets/brand/03-web/tankei-web-auto-theme.svg">
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="h01.css">
+  <script defer src="h01-data.js"></script>
+  <script defer src="h01.js"></script>
+</head>
+<body>
+  <!-- Lucide 0.468.0, ISC License
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+  All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted, provided that the above
+  copyright notice and this permission notice appear in all copies.
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+  WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+  MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+  ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+  WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+  ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+  OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. -->
+  <svg class="symbols" aria-hidden="true">
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 1 9 9 9 9 0 0 1-7.5-4"/><path d="M3 4v8h8"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <img src="../../../assets/brand/03-web/tankei-web-auto-theme.svg" width="36" height="32" alt="">
+      <b>TANKEI</b><span>H-01</span>
+      <button id="theme" class="icon" aria-label="切换外观" title="切换外观"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <h1>权限与预算</h1>
+      <p>离线回放 · 虚构任务，不会产生真实扣款</p>
+    </div>
+    <p id="unavailable" role="alert">回放记录不可用，请检查本地文件是否完整。</p>
+    <div id="review" hidden>
+      <div class="columns">
+        <section id="permission" aria-labelledby="access-title">
+          <div class="bar">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5c3 0 5-1 8-3 3 2 5 3 8 3Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <h2 id="access-title">会话权限</h2>
+            <button type="button" class="icon reset" title="重新回放权限" aria-label="重新回放权限"><svg aria-hidden="true"><use href="#restart"/></svg></button>
+          </div>
+          <div class="stage" role="status" aria-atomic="true">
+            <p>会话甲的请求</p>
+            <strong>读取样例资料</strong>
+            <p id="access-status"></p>
+            <dl id="checks"></dl>
+          </div>
+          <button type="button" class="next"></button>
+          <div class="decision"></div>
+        </section>
+        <section id="budget" aria-labelledby="budget-title">
+          <div class="bar">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 7V5a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V6"/><path d="M22 13h-4a2 2 0 0 0 0 4h4"/></svg>
+            <h2 id="budget-title">预算占用</h2>
+            <button type="button" class="icon reset" title="重新回放预算" aria-label="重新回放预算"><svg aria-hidden="true"><use href="#restart"/></svg></button>
+          </div>
+          <div class="stage" role="status" aria-atomic="true">
+            <div class="amounts">
+              <div><p>可用</p><strong id="available"></strong></div>
+              <div><p>占用</p><strong id="held"></strong></div>
+            </div>
+            <p id="period"></p>
+            <dl id="requests"></dl>
+          </div>
+          <button type="button" class="next"></button>
+          <div class="decision"></div>
+        </section>
+      </div>
+      <div class="summary frost">
+        <label for="feedback">本轮反馈</label>
+        <textarea id="feedback" rows="2" readonly></textarea>
+        <button id="copy" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>复制反馈
+        </button>
+        <p id="notice" role="status"></p>
+      </div>
+    </div>
+  </main>
+  <template id="vote">
+    <fieldset>
+      <legend></legend>
+      <label><input type="radio" value="open" checked>未测</label>
+      <label><input type="radio" value="pass" disabled>通过</label>
+      <label><input type="radio" value="issue">有问题</label>
+    </fieldset>
+    <textarea rows="2" maxlength="300" hidden></textarea>
+    <small></small>
+  </template>
+</body>
+</html>

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import VERSION
+from . import VERSION, recovery
 from .config import HOST, Config
 from .database import DatabaseError, check_ready
 from .receipt import BadRequest, INVALID, MAX_BYTES, UNAVAILABLE, submit
@@ -36,7 +36,7 @@ async def respond(request, operation, config, *args):
 def serve(config: Config, port: int) -> int:
     @asynccontextmanager
     async def lifespan(app):
-        await run_in_threadpool(check_ready, config)
+        await run_in_threadpool(recovery.recover, config)
         yield
 
     app = FastAPI(title="TANKEI Core", version=VERSION, openapi_url=None, lifespan=lifespan)
@@ -44,6 +44,25 @@ def serve(config: Config, port: int) -> int:
     @app.post("/v1/tasks")
     async def accept(request: Request):
         return await respond(request, submit, config, await read_json(request))
+
+    @app.get("/v1/tasks/{task_id}")
+    async def current(request: Request, task_id: str):
+        return await respond(request, recovery.current, config, task_id)
+
+    @app.post("/v1/tasks/{task_id}/changes")
+    async def change(request: Request, task_id: str):
+        return await respond(request, recovery.change, config, task_id, await read_json(request))
+
+    @app.get("/v1/inbox")
+    async def inbox(request: Request):
+        return await respond(request, recovery.inbox, config, request.query_params.multi_items())
+
+    @app.post("/v1/inbox/{event_id}/ack")
+    async def acknowledge(request: Request, event_id: str):
+        async for chunk in request.stream():
+            if chunk:
+                return await respond(request, recovery.acknowledge, config, event_id, True)
+        return await respond(request, recovery.acknowledge, config, event_id, bool(request.query_params))
 
     @app.get("/health/ready")
     def readiness(response: Response):

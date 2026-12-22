@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg import sql
 
+from . import budget_schema, permission_schema, recovery_schema
 from .config import APP, DATABASE, HOST, MIGRATOR, Config
 
 
@@ -81,6 +82,8 @@ MIGRATIONS = (
         ("connections", "tasks", "events"),
         ("tasks_source_request_id_key", "events_task_id_seq_key"),
     ),
+    *(Migration(schema.UP, schema.DOWN, schema.TABLES, schema.INDEXES)
+      for schema in (recovery_schema, permission_schema, budget_schema)),
 )
 
 
@@ -144,15 +147,34 @@ def _ready(conn):
         SELECT bool_or(has_table_privilege(relation, 'DELETE,TRUNCATE,TRIGGER')
             OR has_any_column_privilege(relation, 'INSERT,UPDATE,REFERENCES'))
         FROM (VALUES ('tankei.schema_migrations'), ('tankei.core_status'),
-                     ('tankei.connections')) AS tables(relation)
+                     ('tankei.connections'), ('tankei.permission_owners'),
+                     ('tankei.approvals')) AS tables(relation)
     """).fetchone()[0]
     available = conn.execute("""
         SELECT has_function_privilege('tankei.resolve_connection(bytea)', 'EXECUTE')
+            AND has_function_privilege(
+                'tankei.apply_permission(uuid,integer,bytea,timestamptz,bytea,bytea,text)', 'EXECUTE')
             AND NOT has_any_column_privilege('tankei.connections', 'SELECT')
+            AND NOT has_any_column_privilege('tankei.permission_owners', 'SELECT')
+            AND NOT has_any_column_privilege('tankei.approvals', 'SELECT')
+            AND has_column_privilege('tankei.permission_audit', 'reason', 'INSERT')
+            AND NOT has_any_column_privilege('tankei.permission_audit', 'SELECT,UPDATE')
+            AND NOT has_table_privilege('tankei.permission_audit', 'DELETE,TRUNCATE,TRIGGER')
+            AND NOT has_column_privilege('tankei.budget_months', 'limit_micro', 'UPDATE')
+            AND NOT has_column_privilege('tankei.task_budgets', 'limit_micro', 'UPDATE')
+            AND (SELECT bool_and(has_column_privilege('tankei.tasks', attname, 'UPDATE')
+                                 = (attname IN ('revision', 'state', 'goal', 'reconcile')))
+                 FROM pg_attribute WHERE attrelid = 'tankei.tasks'::regclass
+                 AND attnum > 0 AND NOT attisdropped)
             AND bool_and(has_table_privilege(relation, 'SELECT')
-                         AND has_table_privilege(relation, 'INSERT')
+                         AND has_any_column_privilege(relation, 'INSERT')
+                         AND (relation IN ('tankei.tasks','tankei.budget_months',
+                              'tankei.task_budgets','tankei.budget_calls')
+                              OR NOT has_any_column_privilege(relation, 'UPDATE'))
                          AND NOT has_table_privilege(relation, 'DELETE,TRUNCATE,TRIGGER'))
-        FROM (VALUES ('tankei.tasks'), ('tankei.events')) AS tables(relation)
+        FROM (VALUES ('tankei.tasks'), ('tankei.events'), ('tankei.task_changes'),
+                     ('tankei.acknowledgements'), ('tankei.budget_months'),
+                     ('tankei.task_budgets'), ('tankei.budget_calls')) AS tables(relation)
     """).fetchone()[0]
     status = conn.execute("SELECT revision FROM tankei.core_status").fetchall()
     if writable or not available or status != [(revision,)]:

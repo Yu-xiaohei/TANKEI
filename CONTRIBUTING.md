@@ -9,7 +9,7 @@
 | 路径 / 模块 | 谁负责 | 需要谁复核 |
 |---|---|---|
 | `scripts/`、`tests/`、`docs/work/` | 工程维护 | 对应模块负责人，验收口径变更由本人决定 |
-| `contracts/`、未来的核心服务 | 核心服务 | 连接适配、权限治理 |
+| `contracts/`、`services/core/` | 核心服务 | 连接适配、权限治理 |
 | `docs/design/`、`packages/design/`、`apps/controller/`、`apps/web/` | 界面设计 | 两端负责人和本人 |
 | 设备、记忆、监护与部署 | 各自模块负责人 | 权限治理和本人；不得自批扩权 |
 | 发布、预算与重要变更 | 项目所有者 | 他人只提供建议与证据，未指定替补 |
@@ -60,7 +60,7 @@ APK、截图、私有记录和运行配置留在本地。此授权不含合并�
 | 工程准备命令与进度页 | Node.js 内置模块、浏览器原生控件；无新增运行包 | 不随工程打包运行时 |
 | Core 本地进程 | PyPI 直接依赖 FastAPI 0.168.4（MIT）、Uvicorn 0.58.0（BSD-3-Clause）、Psycopg 3.3.10 及 binary 同版（LGPL-3.0-only） | HTTP、ASGI 和 PostgreSQL 访问；[锁文件](services/core/uv.lock)固定依赖，不分发环境。升级或改用源码构建前复测迁移、权限、启动及二进制声明 |
 | PostgreSQL 16.16 隔离测试工具 | 可使用自备 PostgreSQL 16；本机取自 npm `@embedded-postgres/windows-x64` 16.16.0-beta.19（打包项目 MIT，数据库及所含库各自许可） | 只在本机使用，核对 SHA-512，不运行安装脚本，不随仓库发布；版本变化另验 |
-| 进度页和 Web Alpha 外观图标 | [模板](scripts/board.html)、[界面预览](apps/web/alpha/theme.html)、[原验收页](apps/web/alpha/baseline.html)与[设备状态](apps/web/alpha/status.html)内嵌 Lucide 0.468.0 的 Sun、Moon、Monitor 等图标，标明 ISC | 保留来源与许可声明；替换时复核图标许可 |
+| 进度页和 Web Alpha 外观图标 | [模板](scripts/board.html)、[界面预览](apps/web/alpha/theme.html)、[原验收页](apps/web/alpha/baseline.html)、[设备状态](apps/web/alpha/status.html)和 [H-01](apps/web/alpha/h01.html) 内嵌 Lucide 0.468.0 的 Sun、Moon、Monitor、RotateCcw、ShieldCheck、Wallet、Copy 等图标，标明 ISC | 保留来源与许可声明；替换时复核图标许可 |
 | TK 标志及动效 V2 | 本人提供的[品牌素材](assets/brand/README.md) | 仅限本项目使用。保留母版，对外分发前另核授权 |
 | 两份文档参考及旧预览 | 本地提供，分发权未核定 | 不默认跟踪或再分发，选用代码、图标、字体前另核许可 |
 | 原标签画布工具 | 原锁文件记录 X6 2.18.1、esbuild 0.25.12 为 MIT，Lucide 0.468.0 为 ISC | 仅保留本地原物。上述为直接依赖元数据，不代表已核完传递依赖、素材和声明义务 |

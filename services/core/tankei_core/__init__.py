@@ -1,3 +1,8 @@
 """TANKEI Core, local test profile."""
 
-VERSION = "v0.1.0.0-alpha004.1.1223"
+MODULE_VERSIONS = {
+    "recovery": "v0.1.0.0-alpha005.1.1223",
+    "permissions": "v0.1.0.0-alpha006.1.1223",
+    "budget": "v0.1.0.0-alpha007.1.1223",
+}
+VERSION = MODULE_VERSIONS["budget"]
