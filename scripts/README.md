@@ -16,6 +16,8 @@
 
 **定位失败。** 任务、依赖与证据先查 `work.mjs` 的 `validate`，页面字段查 `renderBoard`，原表映射查 `reference.mjs` 的 `reference`。在根目录执行 `node --test tests/test_work_index.test.mjs` 可单独验证任务工作流。`prepare.mjs` 自动发现 `tests/` 顶层的 `test_<名称>.test.mjs`，需在[验证文件登记](../docs/agent-files.md)列出路径；新框架或子目录另行确认发现方式，不能只登记不运行。
 
+**进度交付。** `prepare.mjs` 保持离线。按[节点同步规则](../CONTRIBUTING.md#进度与-git-同步)另行推送 Git、发布并回读开发站 `/progress/`，不能直接上传本地 HTML。完整工作区的发布与回退方法见本机索引，公开工程副本不包含服务器工具。
+
 ## 进度字段
 
 - `updated` 北京日期。`id` 为阶段字母和两位以上序号，是工作编号，不是功能号或验收用例号。`title`、`owner`（责任角色）、`needs`（前置编号列表）、`check`（通过条件）必填。写公开程度最低的摘要，不填联系人、地址、凭据或内部部署标识。

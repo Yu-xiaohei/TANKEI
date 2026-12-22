@@ -4,7 +4,7 @@
 
 | 读者 / 工作 | 从这里开始 | 依据和交付 |
 |---|---|---|
-| 本人查看进度 | [本地进度页](work/index.html) · [公开快照](https://dev.tankei.yunobase.com/progress/) | [任务记录](work/tasks.json)是进度源；公开页仅在审核发布后更新。[版本日志](版本日志.md)只记实际编号与交付 |
+| 本人查看进度 | [本地进度页](work/index.html) · [开发站进度](https://dev.tankei.yunobase.com/progress/) | [任务记录](work/tasks.json)是进度源；每个进度节点核对 Git 与开发站，公开页不展示证据正文及阻塞详情。[版本日志](版本日志.md)只记实际编号与交付 |
 | 新协作者 | [快速开始](development/quickstart.md) | [贡献与交接](../CONTRIBUTING.md)、[行为准则](../CODE_OF_CONDUCT.md)、[安全报告](../SECURITY.md) |
 | 判断某项能力何时做 | [范围、资源与风险](development/scope.md) | [工程地图及术语](architecture/map.md)、[架构决策](decisions/0001-local-first.md) |
 | 设计 / 客户端 | [设计语义和状态样例](design/README.md) · [跨端主题功能卡](features/theme/README.md) | [首块实施计划](plans/2026-12-22-design-baseline.md) · [A-01 验收记录](quality/a-01-theme.md) |
@@ -19,7 +19,7 @@
 | 核对的事实 | 修改或核对入口 | 不能据此推断 |
 |---|---|---|
 | 产品需求与授权 | 本人最新明确确认及对应章节；保留提议、示例、待实测等标记 | 架构建议、历史初稿和任务安排不构成执行许可 |
-| 进度与阻塞 | 编辑 [tasks.json](work/tasks.json)，由[工程命令](../scripts/README.md)生成进度页，按[节点同步 Git](../CONTRIBUTING.md#进度与-git-同步) | 页面标记不能代替证据正文或本人验收；工作分支与线上快照独立更新 |
+| 进度与阻塞 | 编辑 [tasks.json](work/tasks.json)，由[工程命令](../scripts/README.md)生成进度页，按[节点同步 Git 和开发站](../CONTRIBUTING.md#进度与-git-同步) | 页面标记不能代替证据正文或本人验收；Git 推送后还须完成公网回读 |
 | 界面和品牌 | [设计基线](design/README.md)、[共享色表](design/palette.css)及[标志母版](../assets/brand/00-master/TANKEI-original.svg) | 已换色的本地工具不代表正式客户端已实现 |
 | 接口和行为 | [契约草案](../contracts/README.md)、样例及对应测试；实现后另核实际版本 | 离线用例不能证明服务已部署或真机可用 |
 | 版本与放行 | [版本日志](版本日志.md)、构建制品、对应环境的核验记录与本人批准 | 测试编号、文档日期和计划版号不等于发布版本 |
