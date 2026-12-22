@@ -13,7 +13,8 @@ CORE = Path(__file__).resolve().parents[1] / "services" / "core"
 
 def clean_env():
     return {k: v for k, v in os.environ.items()
-            if not k.upper().startswith(("PG", "TANKEI_", "DATABASE_URL", "UVICORN_"))}
+            if not k.upper().startswith(("PG", "TANKEI_", "DATABASE_URL", "UVICORN_"))} | {
+                "PYTHONDONTWRITEBYTECODE": "1"}
 
 
 def sample_config():

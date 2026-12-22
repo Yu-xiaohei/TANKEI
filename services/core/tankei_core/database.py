@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 import psycopg
+from psycopg import sql
 
 from .config import APP, DATABASE, HOST, MIGRATOR, Config
 
@@ -15,6 +16,8 @@ class DatabaseError(RuntimeError):
 class Migration:
     up: str
     down: str
+    tables: tuple[str, ...] = ()
+    indexes: tuple[str, ...] = ()
 
     @property
     def checksum(self):
@@ -37,6 +40,47 @@ MIGRATIONS = (
         GRANT SELECT ON tankei.core_status TO tankei_app""",
         "DROP VIEW tankei.core_status",
     ),
+    Migration(
+        """CREATE TABLE tankei.connections (
+            digest bytea PRIMARY KEY CHECK (octet_length(digest) = 32),
+            source text NOT NULL CHECK (source <> ''),
+            thread_ref text NOT NULL CHECK (thread_ref <> ''),
+            frozen boolean NOT NULL DEFAULT false,
+            revoked boolean NOT NULL DEFAULT false,
+            expires_at timestamptz NOT NULL
+        );
+        CREATE FUNCTION tankei.resolve_connection(key_hash bytea)
+          RETURNS TABLE(source text, thread_ref text)
+          LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog AS $$
+            SELECT c.source, c.thread_ref FROM tankei.connections c
+            WHERE c.digest = key_hash AND NOT c.frozen AND NOT c.revoked
+              AND c.expires_at > clock_timestamp() FOR SHARE
+          $$;
+        REVOKE ALL ON FUNCTION tankei.resolve_connection(bytea) FROM PUBLIC;
+        GRANT EXECUTE ON FUNCTION tankei.resolve_connection(bytea) TO tankei_app;
+        CREATE TABLE tankei.tasks (
+            task_id uuid PRIMARY KEY,
+            source text NOT NULL,
+            request_id text NOT NULL,
+            thread_ref text NOT NULL,
+            original_goal text NOT NULL,
+            UNIQUE (source, request_id)
+        );
+        CREATE TABLE tankei.events (
+            event_id uuid PRIMARY KEY,
+            task_id uuid NOT NULL REFERENCES tankei.tasks,
+            seq integer NOT NULL CHECK (seq > 0),
+            kind text NOT NULL,
+            occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+            UNIQUE (task_id, seq)
+        );
+        GRANT SELECT, INSERT ON tankei.tasks, tankei.events TO tankei_app""",
+        """DROP TABLE tankei.events, tankei.tasks;
+        DROP FUNCTION tankei.resolve_connection(bytea);
+        DROP TABLE tankei.connections""",
+        ("connections", "tasks", "events"),
+        ("tasks_source_request_id_key", "events_task_id_seq_key"),
+    ),
 )
 
 
@@ -48,7 +92,7 @@ def check_history(rows, *, ready: bool) -> int:
 
 
 @contextmanager
-def _transaction(config: Config, *, migration: bool):
+def _transaction(config: Config, *, migration: bool, write=False):
     role = MIGRATOR if migration else APP
     if config.user != role:
         raise DatabaseError
@@ -58,7 +102,7 @@ def _transaction(config: Config, *, migration: bool):
             password=config.password, require_auth="scram-sha-256", connect_timeout=3,
             options="-c search_path=pg_catalog -c statement_timeout=5000 -c lock_timeout=2500",
         ) as conn:
-            if not migration:
+            if not migration and not write:
                 conn.execute("SET TRANSACTION READ ONLY")
             identity = conn.execute("""
                 SELECT current_database(), current_setting('cluster_name'),
@@ -94,31 +138,58 @@ def _history(conn, *, ready=False):
     return check_history(rows, ready=ready)
 
 
+def _ready(conn):
+    revision = _history(conn, ready=True)
+    writable = conn.execute("""
+        SELECT bool_or(has_table_privilege(relation, 'DELETE,TRUNCATE,TRIGGER')
+            OR has_any_column_privilege(relation, 'INSERT,UPDATE,REFERENCES'))
+        FROM (VALUES ('tankei.schema_migrations'), ('tankei.core_status'),
+                     ('tankei.connections')) AS tables(relation)
+    """).fetchone()[0]
+    available = conn.execute("""
+        SELECT has_function_privilege('tankei.resolve_connection(bytea)', 'EXECUTE')
+            AND NOT has_any_column_privilege('tankei.connections', 'SELECT')
+            AND bool_and(has_table_privilege(relation, 'SELECT')
+                         AND has_table_privilege(relation, 'INSERT')
+                         AND NOT has_table_privilege(relation, 'DELETE,TRUNCATE,TRIGGER'))
+        FROM (VALUES ('tankei.tasks'), ('tankei.events')) AS tables(relation)
+    """).fetchone()[0]
+    status = conn.execute("SELECT revision FROM tankei.core_status").fetchall()
+    if writable or not available or status != [(revision,)]:
+        raise DatabaseError
+    return revision
+
+
 def check_ready(config: Config) -> int:
     with _transaction(config, migration=False) as conn:
-        revision = _history(conn, ready=True)
-        writable = conn.execute("""
-            SELECT bool_or(has_table_privilege(relation, 'DELETE,TRUNCATE,TRIGGER')
-                OR has_any_column_privilege(relation, 'INSERT,UPDATE,REFERENCES'))
-            FROM (VALUES ('tankei.schema_migrations'), ('tankei.core_status')) AS tables(relation)
-        """).fetchone()[0]
-        status = conn.execute("SELECT revision FROM tankei.core_status").fetchall()
-        if writable or status != [(revision,)]:
-            raise DatabaseError
-        return revision
+        return _ready(conn)
+
+
+@contextmanager
+def transaction(config: Config):
+    with _transaction(config, migration=False, write=True) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock_shared(873201, 3)")
+        _ready(conn)
+        yield conn
 
 
 def _verify_disposable_schema(conn, current):
-    # Only this metadata-only schema can be reset. New business tables require a separate policy.
     expected = [("schema_migrations", "r"), ("schema_migrations_pkey", "i"),
-                ("core_status", "v")]
+                ("core_status", "v")][:(0, 2, 3)[min(current, 2)]]
+    for step in MIGRATIONS[:current]:
+        for name in step.tables:
+            expected.extend([(name, "r"), (name + "_pkey", "i")])
+            # Acquire before checking emptiness and keep the lock through the DDL.
+            table = sql.Identifier("tankei", name)
+            conn.execute(sql.SQL("LOCK TABLE {} IN ACCESS EXCLUSIVE MODE").format(table))
+            if conn.execute(sql.SQL("SELECT 1 FROM {} LIMIT 1").format(table)).fetchone():
+                raise DatabaseError
+        expected.extend((name, "i") for name in step.indexes)
     objects = conn.execute("""
         SELECT relname, relkind, pg_get_userbyid(relowner) FROM pg_class
         WHERE relnamespace = 'tankei'::regnamespace
     """).fetchall()
-    if current > 2 or set(objects) != {
-        (name, kind, MIGRATOR) for name, kind in expected[:(0, 2, 3)[current]]
-    }:
+    if set(objects) != {(name, kind, MIGRATOR) for name, kind in expected}:
         raise DatabaseError
 
 

@@ -1,6 +1,6 @@
 # TASK-SUBMIT · 接收任务的最小约定
 
-草案，未发布 API。维护：核心服务负责人；调用方：Muse 连接器。字段和状态码需在首个服务测试前双方确认。业务边界见[功能卡](../docs/features/task-receipt/README.md)。
+本机 Alpha v1，未对外发布。维护：核心服务；当前调用方是隔离 HTTP 夹具，接入 Muse 前另核兼容性和身份映射。业务边界见[功能卡](../docs/features/task-receipt/README.md)。
 
 | 项 | 约定 |
 |---|---|
@@ -13,4 +13,10 @@
 | 取件与回执（待实现） | `GET /v1/inbox` 仅取授权范围内的待交付事件，读取不删除；`POST /v1/inbox/{event_id}/ack` 只确认本收件方的该事件，重复无副作用，不表示本人已读或批准。 |
 | 兼容 | 新字段先明确缺省值、旧端能力和拒绝策略，再增双向样例。改变请求号作用域或重放语义须另定迁移与回退，不直接覆盖旧约定。 |
 
-在项目根目录执行 `node --test tests/test_task_receipt.test.mjs`。[虚构序列](submit.json)按顺序复用同一份内存状态，`expect` 简写为 `[状态码, 任务号, 初版]` 或 `[状态码, 错误类别]`，不是网络返回格式。测试中的配对关系由[离线脚本](../tests/test_task_receipt.test.mjs)预设，只演练提交语义。真实身份认证、撤权、数据库事务、并发、重启、查询、变更与回执均未测试。
+## 传输与错误
+
+仅本机回环。一次性隔离身份由夹具创建，单一 `Authorization: Bearer` 头传递随机 32 字节的无填充 base64url 值，服务只按摘要查有效配对。每个配对绑定一个来源和会话，冻结、撤销或到期即拒绝。不可传入真实凭据。`Content-Type: application/json`，UTF-8，最多 65536 字节，标识各限 512 字节。重复键、空白、非字符串、NUL 和无效 Unicode 拒绝；字段值不自动裁剪。
+
+成功返回 `{"task_id":"<UUID>","revision":1}`，失败只返回 `{"error":"<类别>"}`，均不缓存。`400 invalid` 修正参数；`403 denied` 先核对连接授权，不探测其他会话；`409 conflict` 核对请求原意，不换号重试相同委托；`503 unavailable` 或回包丢失时先查服务就绪，再用相同请求号和原文核对。异常不回显正文或存储细节。
+
+在项目根目录执行 `node --test tests/test_task_receipt.test.mjs`。[虚构序列](submit.json)的 `expect` 简写为 `[状态码, 任务号, 初版]` 或 `[状态码, 错误类别]`。[离线脚本](../tests/test_task_receipt.test.mjs)只演练语义；[HTTP 联测](../tests/test_core_receipt.py)把实际 UUID 映射到顺序别名并逐条核对，见[实测](../docs/quality/a-04-receipt.md)。

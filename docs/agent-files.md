@@ -6,6 +6,8 @@
 | `tests/test_core_startup.py` | 长期测试，配置、角色和版本校验 | [Core 运行说明](../services/core/README.md#复现)，单独跑 `test_core_startup.py` | 随服务启动保护保留 |
 | `tests/test_core_cluster.py` | 长期夹具，创建和停止一次性 PostgreSQL 16 实例 | 仅由隔离联测调用，不接收现有数据目录 | 随数据库测试保留 |
 | `tests/test_core_postgres.py` | 长期测试，实际迁移、权限、回退、重建与 HTTP | 依[复现步骤](../services/core/README.md#复现)跑 `test_core_*.py` | 数据库或启动变化时复测 |
+| `tests/test_core_http.py` | 长期夹具，回环 HTTP、随机测试身份及隔离空库 | 由 Core 联测调用 | 随本地服务测试保留 |
+| `tests/test_core_receipt.py` | 长期测试，接单协议、并发、失败回滚及保护业务记录 | 按 Core 说明跑 `test_core_receipt.py` | 随接单接口保留 |
 | `output/test_a03/pg16/package/` | 本地测试工具，Windows x64 PostgreSQL 16.16，原包目录名固定 | 核验 `native/bin/postgres.exe --version`，按 Core 说明重建 | 仅本机保留供后续隔离联测，不入 Git |
 | `.agent-tmp/tmp_a03_cluster_*/` | 夹具运行期私有数据目录，含 PostgreSQL 固定文件名 | 仅看进程、目录及启动诊断，不导出内容 | 正常结束自动清除，中断后先查归属及停机状态 |
 | `tests/test_work_index.test.mjs` | 长期测试，节点、四清单、环境、证据、验收隔离及页面输出 | `node --test tests/test_work_index.test.mjs` | 随进度工具保留 |

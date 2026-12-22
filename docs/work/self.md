@@ -1,6 +1,6 @@
 # TANKEI · 开发自测
 
-2026-12-23 · 已通过 5/38 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
+2026-12-23 · 已通过 6/38 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
 
 按端和环境分别记录。B、C 先做可行性与冲突小测，不能代替完整实现后的测试。
 
@@ -13,7 +13,7 @@
 | <a id="self-03"></a>SELF-03 | [A-02](index.html#A-02) | **Web 离线状态与键盘**：7 组 9 个虚构场景；空态、许可过期、缺回执、完成后离线、缺测和迟到响应分别核对 | 界面设计 | 离线浏览器 | [A-01](index.html#A-01)、[DEV-02](development.md#dev-02) | [已通过 · v0.1.0.0-alpha002.1.1222](../quality/a-02-status.md) |
 | <a id="self-04"></a>SELF-04 | [A-02](index.html#A-02) | **主控离线状态与切换**：虚构数据核对选择器、旋转、授权与延迟响应，不验证真实断网和接管 | 界面设计 | Android 模拟器 | [A-01](index.html#A-01)、[DEV-02](development.md#dev-02) | [已通过 · v0.1.0.0-alpha002.1.1222](../quality/a-02-status.md) |
 | <a id="self-05"></a>SELF-05 | [A-03](index.html#A-03) | **启动保护**：配置缺失、目标非测试库或迁移失败时不开放服务 | 核心服务 | 单元测试 | [A-02](index.html#A-02)、[DEV-03](development.md#dev-03) | [已通过 · v0.1.0.0-alpha003.1.1223](../quality/a-03-core.md) |
-| <a id="self-06"></a>SELF-06 | [A-04](index.html#A-04) | **收件契约**：同号重试、换内容、非法输入、写入失败均有可区分结果 | 核心服务 | 单元测试 | [A-03](index.html#A-03)、[DEV-04](development.md#dev-04) | 待前置 |
+| <a id="self-06"></a>SELF-06 | [A-04](index.html#A-04) | **收件契约**：同号重试、换内容、非法输入、写入失败均有可区分结果 | 核心服务 | 单元测试 | [A-03](index.html#A-03)、[DEV-04](development.md#dev-04) | [已通过 · v0.1.0.0-alpha004.1.1223](../quality/a-04-receipt.md) |
 | <a id="self-07"></a>SELF-07 | [A-05](index.html#A-05) | **恢复状态机**：注入中断与重复确认，未确认可补取，未知结果不重试动作 | 核心服务 | 单元测试 | [A-04](index.html#A-04)、[DEV-05](development.md#dev-05) | 待前置 |
 | <a id="self-08"></a>SELF-08 | [A-06](index.html#A-06) | **身份和权限反例**：错误来源、跨会话、冻结、撤权与迟到确认均拒绝 | 权限治理 | 单元测试 | [A-04](index.html#A-04)、[DEV-06](development.md#dev-06) | 待前置 |
 | <a id="self-09"></a>SELF-09 | [A-07](index.html#A-07) | **额度边界**：覆盖余额恰好、超额、跨月回执与重复扣账，不触发付费 | 权限治理 | 单元测试 | [A-04](index.html#A-04)、[DEV-07](development.md#dev-07) | 待前置 |

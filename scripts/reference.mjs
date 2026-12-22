@@ -8,6 +8,7 @@ const quality = 'docs/quality/README.md';
 const security = 'SECURITY.md';
 const tasks = 'docs/work/tasks.json';
 const core = 'services/core/README.md';
+const api = 'contracts/README.md';
 const start = {
   START: ['README.md', 'docs/README.md', map, scope, map, guide],
   OSS: [governance, governance, governance, 'CODE_OF_CONDUCT.md', security, governance, governance],
@@ -26,12 +27,18 @@ const special = {
   'OSS-02':'限当前物料，复用前复核',
   'OSS-07':'角色分工已列，托管权限另行指定',
   'DEV-04':'离线合成样例，不提供产品演示入口',
-  'FEAT-01':'首条任务链草案',
+  'FEAT-01':'本地任务链与未接入范围',
   'SEC-02':'权限设计，非上线授权',
   'WORK-01':'任务清单'
 };
 // An existing draft is a useful entry point, not a claim that its next milestone passed.
 const related = {
+  'API-01': [api, '本地接口及责任方'],
+  'API-02': [api, '传输与请求响应'],
+  'API-03': [api, '错误类别及恢复'],
+  'API-04': [api, '隔离身份与校验顺序'],
+  'API-05': [api, '字段与边界'],
+  'API-06': [api, '兼容与变更'],
   'SRV-01': [core, '本地运行入口'],
   'SRV-02': [core, '就绪检查链'],
   'SRV-03': [core, '结构版本与事务'],
@@ -56,7 +63,7 @@ const next = {
   FEAT:'每个功能开始时', ARCH:'跨模块改动前', MOD:'各模块创建时', DEV:'引入新工具链前',
   SEC:'敏感操作接入前', WORK:'认领、移交或评审时', QA:'每项变更与回归时', DOC:'索引或事实变化',
   UX:'A-01 起按组件补齐', WEB:'主控网页实现前', APP:'移动端工程创建前',
-  DEVICE:'A-11 配对及真机测试前', SRV:'引入工作进程、计划作业或外部适配器时', API:'A-04 接口定版前',
+  DEVICE:'A-11 配对及真机测试前', SRV:'引入工作进程、计划作业或外部适配器时', API:'引入相应通信方式时',
   DATA:'引入跨端写入、导入导出或缓存时', AGENT:'A-08 执行能力接入前', MODEL:'接入模型前',
   MEM:'B-02 记忆小测前', EVAL:'首次能力测试前', GPU:'不在首版范围，按需重审',
   SHIP:'首个测试包构建前', OPS:'首次部署或演练前', HELP:'交付测试人员前'
@@ -82,7 +89,7 @@ export function reference(source) {
     const extra = related[id];
     const entry = timing === '起步'
       ? `[${special[id] || '工程入口'}](../../${path})`
-      : extra?.[0] === core ? 'A-03 隔离环境；业务接入时复核' : `待办 · ${next[group]}`;
+      : extra?.[0] === core || extra?.[0] === api ? '本地 Core；真实接入时复核' : `待办 · ${next[group]}`;
     const link = extra ? ` · [${extra[1]}](../../${extra[0]})` : '';
     lines.push(`| ${id} | ${timing} | ${name} | ${entry}${link} |`);
   }

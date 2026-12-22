@@ -10,6 +10,7 @@ from http.client import HTTPConnection
 
 import psycopg
 
+from tankei_core.database import MIGRATIONS
 from test_core_cluster import HOST, cluster, connect, local_port
 from test_core_startup import CORE, clean_env
 
@@ -103,8 +104,9 @@ class PostgresTest(unittest.TestCase):
 
             self.assertEqual(self.cli(self.migrator, "upgrade", "--target", "1"), b"revision=1")
             self.cli(self.app, "check", expected=3)
-            self.assertEqual(self.cli(self.migrator, "upgrade"), b"revision=2")
-            self.assertEqual(self.cli(self.migrator, "upgrade"), b"revision=2")
+            self.assertEqual(self.cli(self.migrator, "upgrade", "--target", "2"), b"revision=2")
+            self.assertEqual(self.cli(self.migrator, "upgrade", "--target", "2"), b"revision=2")
+            self.cli(self.app, "check", expected=3)
             with connect(self.app) as app:
                 self.assertEqual(app.execute("SELECT revision FROM tankei.core_status").fetchone(), (2,))
                 with self.assertRaises(psycopg.errors.InsufficientPrivilege):
@@ -112,7 +114,9 @@ class PostgresTest(unittest.TestCase):
             self.cli(self.migrator, "downgrade", "--target", "1")
             self.assertIsNone(owner.execute("SELECT to_regclass('tankei.core_status')").fetchone()[0])
             self.cli(self.app, "check", expected=3)
-            self.cli(self.migrator, "upgrade")
+            latest = f"revision={len(MIGRATIONS)}".encode()
+            self.assertEqual(self.cli(self.migrator, "upgrade"), latest)
+            self.assertEqual(self.cli(self.migrator, "upgrade"), latest)
             self.cli(self.migrator, "rebuild", "--confirm", "other", expected=2)
             before = owner.execute("SELECT 'tankei.schema_migrations'::regclass::oid").fetchone()
             self.cli(self.migrator, "rebuild", "--confirm", "tankei_test")
@@ -150,4 +154,5 @@ class PostgresTest(unittest.TestCase):
             owner.execute("UPDATE tankei.schema_migrations SET checksum = repeat('0',64) WHERE revision=2")
             self.cli(self.app, "check", expected=3)
             self.cli(self.migrator, "rebuild", "--confirm", "tankei_test", expected=3)
-            self.assertEqual(owner.execute("SELECT count(*) FROM tankei.schema_migrations").fetchone(), (2,))
+            self.assertEqual(owner.execute("SELECT count(*) FROM tankei.schema_migrations").fetchone(),
+                             (len(MIGRATIONS),))

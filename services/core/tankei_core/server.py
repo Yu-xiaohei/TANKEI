@@ -1,12 +1,36 @@
 from contextlib import asynccontextmanager
 
 import uvicorn
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from . import VERSION
 from .config import HOST, Config
 from .database import DatabaseError, check_ready
+from .receipt import BadRequest, INVALID, MAX_BYTES, UNAVAILABLE, submit
+
+
+async def read_json(request):
+    if request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json":
+        return b""
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_BYTES:
+            return b""
+        raw.extend(chunk)
+    return bytes(raw)
+
+
+async def respond(request, operation, config, *args):
+    try:
+        status, data = await run_in_threadpool(
+            operation, config, request.headers.getlist("authorization"), *args)
+    except BadRequest:
+        status, data = INVALID
+    except DatabaseError:
+        status, data = UNAVAILABLE
+    return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
 
 
 def serve(config: Config, port: int) -> int:
@@ -16,6 +40,10 @@ def serve(config: Config, port: int) -> int:
         yield
 
     app = FastAPI(title="TANKEI Core", version=VERSION, openapi_url=None, lifespan=lifespan)
+
+    @app.post("/v1/tasks")
+    async def accept(request: Request):
+        return await respond(request, submit, config, await read_json(request))
 
     @app.get("/health/ready")
     def readiness(response: Response):

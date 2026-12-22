@@ -1,7 +1,7 @@
 {
   "operation": "POST /v1/tasks",
-  "status": "proposal",
-  "scope": "offline-minimal",
+  "status": "alpha",
+  "scope": "isolated-loopback",
   "required": ["request_id", "thread_ref", "goal"],
   "cases": [
     {"name":"首次接收","caller":"demo-a","body":{"request_id":"r1","thread_ref":"thread-1","goal":"读取测试计算器结果"},"expect":[201,"task-1",1]},

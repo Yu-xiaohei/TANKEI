@@ -4,7 +4,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：[A-04 任务受理](docs/features/task-receipt/README.md)开发中。** [A-03 核心工程与隔离测试库](docs/features/core/README.md)本地验证通过。按[实施计划](docs/plans/2026-12-23-task-chain.md)连续推进至 H-01。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。界面自测不计入真机联测或产品验收。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。独立 Alpha 仅在本地验证，尚无对外业务服务或应用发布版本。旧预览只供设计对照。
+**当前：[A-04 任务受理](docs/quality/a-04-receipt.md)本地验证通过，A-05 至 A-07 开发中。** 按[实施计划](docs/plans/2026-12-23-task-chain.md)连续推进至 H-01。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。界面自测不计入真机联测或产品验收。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。独立 Alpha 仅在本地验证，尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 
 | 我要做什么 | 入口 |
 |---|---|
