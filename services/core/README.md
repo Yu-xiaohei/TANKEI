@@ -1,6 +1,6 @@
 # TANKEI Core · 本地测试工程
 
-`A-03` 至 `A-08` · 2026-12-23 · 核心服务、权限治理、任务执行 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环 HTTP、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `008`，[分项版本](tankei_core/__init__.py)分别登记。
+`A-03` 至 `A-09` · 2026-12-23 · 核心服务、权限治理、任务执行、连接适配 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环 HTTP、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `009`，[分项版本](tankei_core/__init__.py)分别登记。
 
 ## 复现
 
@@ -87,3 +87,9 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 [执行器](tankei_core/execution.py)仅供隔离测试内部调用，不增加 HTTP 执行端点或常驻调度器。它先消费精确的一次性批准，再调用[恢复模块](tankei_core/recovery.py)通过任务行锁争取 `accepted → running` 单次执行权；并发失败者不能重复调用工具。任务状态与 `started` 事件在同一事务提交。许可消费和执行认领是相邻的独立事务，之间如停止则会拒绝执行且该批准已消费。
 
 仅内置固定虚构样例 `LocalMapTool`；每条结果标明本地夹具来源、UTC 观察时间、工具调用次数和手机申请次数。没有真实地图网络访问、手机、模型或计费动作。超时或结果无法持久化时写为未知 / 待核对；不重复执行工具。隔离数据库验证见[A-08 记录](../../docs/quality/a-08-execution.md)。
+
+## A-09 手动取件
+
+[MuseConnector](tankei_core/muse.py) 是本地回环客户端，不是对外聊天服务。用可信宿主的 `Origin` 和对应短期配对构造实例，`submit(chat, message_id, goal)` 提交，`collect(chat, task_id)` 手动取回。无待取事件时返回 `None`，成功时返回该事件的 `Receipt`，失败按 `ConnectorError` 类别处理。不得从对话正文构造身份、替换收件方或把配对值交给模型。
+
+[专项测试与真实联测条件](../../docs/quality/a-09-muse.md)覆盖回环 HTTP、单次授权和本地工具，真实宿主需另行提供[接收契约](../../contracts/README.md#原会话连接器)。本机 Alpha 不可作为公网服务运行，也不要求提供个人账户凭据。
