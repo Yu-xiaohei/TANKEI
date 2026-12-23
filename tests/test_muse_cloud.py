@@ -77,6 +77,7 @@ class CloudProbeTest(unittest.TestCase):
         self.run_id = uuid4()
         self.source = f"cloud-lab:{self.run_id}"
         self.a, self.b = [pair(self.db, self.source, label) for label in ("sample-a", "sample-b")]
+        self.shared = pair(self.db, self.source, "connection-only")
         self.port, self.tls = self.enterContext(https_probe(self.config, self.run_id))
 
     def request(self, token, method="POST", path="/probe/v1/submit", body=b"", *, duplicate=False):
@@ -94,6 +95,7 @@ class CloudProbeTest(unittest.TestCase):
             self.assertEqual(response.getheader("Cache-Control"), "no-store")
             self.assertNotIn(self.a.encode(), raw)
             self.assertNotIn(self.b.encode(), raw)
+            self.assertNotIn(self.shared.encode(), raw)
             return response.status, json.loads(raw)
         finally:
             conn.close()
@@ -175,3 +177,42 @@ class CloudProbeTest(unittest.TestCase):
         with self.assertRaises(ssl.SSLCertVerificationError):
             with closing(HTTPSConnection(HOST, self.port, timeout=5)) as client:
                 client.connect()
+
+    def test_shared_connection_only_returns_a_fresh_probe_not_a_task(self):
+        def roundtrip(_):
+            return self.request(self.shared, path="/probe/v1/roundtrip")
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            responses = list(pool.map(roundtrip, range(2)))
+        for status, result in responses:
+            self.assertEqual(status, 200)
+            self.assertEqual(set(result), {"state", "probe_id"})
+            self.assertEqual(result["state"], "echo")
+            self.assertEqual(UUID(result["probe_id"]).version, 4)
+        self.assertNotEqual(responses[0], responses[1])
+        self.assertEqual(self.db.execute(
+            "SELECT count(*) FROM tankei.tasks WHERE source=%s", (self.source,)).fetchone(), (0,))
+
+    def test_shared_connection_cannot_act_on_or_fetch_an_existing_result(self):
+        ticket = self.request(self.a)[1]["ticket"]
+        self.approve_sample(self.a, ticket, "sample-a")
+        self.assertEqual(self.request(self.shared), (403, {"error": "denied"}))
+        self.assertEqual(self.read(self.shared), (403, {"error": "denied"}))
+        path = "/probe/v1/roundtrip"
+        for field in ("chat_id", "slug", "task_id", "message_id", "thread_ref", "probe_id", "goal"):
+            body = json.dumps({field: ticket}).encode()
+            self.assertEqual(self.request(self.shared, path=path, body=body)[0], 400)
+            self.assertEqual(self.request(self.shared, path=f"{path}?{field}={ticket}")[0], 400)
+        self.assertEqual(self.request(self.shared, "GET", path)[0], 405)
+        self.assertEqual(self.request(self.shared, "POST", "/probe/v1/ack")[0], 404)
+        self.assertEqual(self.read(self.a)[1]["place"], "样例地点 A")
+
+    def test_roundtrip_requires_a_current_dedicated_grant(self):
+        path = "/probe/v1/roundtrip"
+        other = pair(self.db, "another-run", "connection-only")
+        for token in (None, self.a, self.b, other):
+            self.assertEqual(self.request(token, path=path), (403, {"error": "denied"}))
+        self.assertEqual(self.request(self.shared, path=path, duplicate=True)[0], 403)
+        self.db.execute("UPDATE tankei.connections SET revoked=true WHERE source=%s AND thread_ref='connection-only'",
+                        (self.source,))
+        self.assertEqual(self.request(self.shared, path=path), (403, {"error": "denied"}))

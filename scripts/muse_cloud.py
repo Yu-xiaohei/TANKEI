@@ -1,7 +1,7 @@
 """A-09 C: disposable loopback-only HTTPS adapter, never mounted on the Core app."""
 
 import json
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -15,14 +15,21 @@ from tankei_core.database import DatabaseError, transaction
 SAMPLES = {"sample-a": "样例地点 A", "sample-b": "样例地点 B"}
 
 
-def _operation(config, source, headers, submit):
+def _operation(config, source, headers, path):
     # A grant selects a synthetic test slot, never a Muse chat or a user.
     with transaction(config) as conn:
         identity = receipt.identify(conn, headers)
-        if not identity or identity.source != source or identity.thread_ref not in SAMPLES:
+        if not identity or identity.source != source:
+            return receipt.DENIED
+        if path == "/probe/v1/roundtrip":
+            if identity.thread_ref != "connection-only":
+                return receipt.DENIED
+            # A fresh transport marker, never stored or accepted as a lookup key.
+            return 200, {"state": "echo", "probe_id": str(uuid4())}
+        if identity.thread_ref not in SAMPLES:
             return receipt.DENIED
         sample = identity.thread_ref
-        if not submit:
+        if path == "/probe/v1/result":
             row = conn.execute("""
                 SELECT task_id FROM tankei.tasks
                 WHERE source=%s AND thread_ref=%s AND request_id=%s AND original_goal=%s
@@ -31,7 +38,7 @@ def _operation(config, source, headers, submit):
                 return 200, {"state": "empty"}
             task_id = str(row[0])
 
-    if submit:
+    if path == "/probe/v1/submit":
         raw = json.dumps({"request_id": sample, "thread_ref": sample, "goal": sample}).encode()
         status, data = receipt.submit(config, headers, raw)
         if status not in (200, 201):
@@ -70,6 +77,7 @@ def create_probe(config, run_id: UUID):
         response.headers["Cache-Control"] = "no-store"
         return response
 
+    @app.post("/probe/v1/roundtrip")
     @app.post("/probe/v1/submit")
     @app.get("/probe/v1/result")
     async def probe(request: Request):
@@ -80,7 +88,7 @@ def create_probe(config, run_id: UUID):
                 return JSONResponse({"error": "invalid"}, 400)
         try:
             status, body = await run_in_threadpool(
-                _operation, config, source, request.headers.getlist("authorization"), request.method == "POST")
+                _operation, config, source, request.headers.getlist("authorization"), request.scope["path"])
         except (DatabaseError, ValueError, TypeError, RecursionError):
             status, body = receipt.UNAVAILABLE
         return JSONResponse(body, status)
