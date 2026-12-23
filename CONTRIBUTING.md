@@ -58,6 +58,7 @@ APK、截图、私有记录和运行配置留在本地。此授权不含合并�
 | 本次接触的材料 | 来源及状态 | 处理 |
 |---|---|---|
 | 工程准备命令与进度页 | Node.js 内置模块、浏览器原生控件；无新增运行包 | 不随工程打包运行时 |
+| [A-09 Poppy 独立实验](docs/quality/a-09-poppy.md) | `jose` 6.3.1（MIT，无传递依赖）用于本机 JWT 验证；官方 Poppy Company 校验器 `1eef4ecc`（Apache-2.0）作独立测试代理 | [独立锁文件](scripts/muse-poppy/package-lock.json)；Node 24 已验证。官方工具仅从固定提交单独准备，不打包；换版本须重审规范、文件摘要和整组互操作。可停用，不改变 Core 或工程自检 |
 | Core 本地进程 | PyPI 直接依赖 FastAPI 0.168.4（MIT）、Uvicorn 0.58.0（BSD-3-Clause）、Psycopg 3.3.10 及 binary 同版（LGPL-3.0-only） | HTTP、ASGI 和 PostgreSQL 访问；[锁文件](services/core/uv.lock)固定依赖，不分发环境。升级或改用源码构建前复测迁移、权限、启动及二进制声明 |
 | PostgreSQL 16.16 隔离测试工具 | 可使用自备 PostgreSQL 16；本机取自 npm `@embedded-postgres/windows-x64` 16.16.0-beta.19（打包项目 MIT，数据库及所含库各自许可） | 只在本机使用，核对 SHA-512，不运行安装脚本，不随仓库发布；版本变化另验 |
 | 进度页和 Web Alpha 外观图标 | [模板](scripts/board.html)、[界面预览](apps/web/alpha/theme.html)、[原验收页](apps/web/alpha/baseline.html)、[设备状态](apps/web/alpha/status.html)和 [H-01](apps/web/alpha/h01.html) 内嵌 Lucide 0.468.0 的 Sun、Moon、Monitor、RotateCcw、ShieldCheck、Wallet、Copy 等图标，标明 ISC | 保留来源与许可声明；替换时复核图标许可 |

@@ -15,6 +15,8 @@
 | `tests/test_core_muse.py` | 长期测试，A-09 合成双会话映射、原会话手动收件、回执失败及去重，实际回环 HTTP 与隔离库 | [分项复现](quality/a-09-muse.md#复现) | 随会话接口、接收和回执契约保留 |
 | `tests/test_core_muse_probe.py` | 长期测试，A-09 两路侧聊合成事件、标识冲突、撤权、限时与关闭；不加载设备 SDK | [分项复现](quality/a-09-muse.md#复现) | 随只读检查与侧聊接口保留 |
 | `tests/test_muse_cloud.py`、`scripts/muse_cloud.py` | A-09 方案 C 独立 HTTPS 实验与专项测试，真实回环 TLS、一次性 PostgreSQL、虚构样例 | [运行条件与命令](quality/a-09-muse.md#方案-c-隔离验证) | 云端接入验证和回归期间保留，不挂载产品接口 |
+| `tests/test_muse_poppy.mjs`、`scripts/muse-poppy/` | A-09 真实回环 HTTPS、无业务登录的协议请求与官方测试代理互操作 | [定版材料及复现](quality/a-09-poppy.md#复现) | 独立专项保留，不进 Core 或默认离线自检；依赖可按锁文件重建 |
+| `.agent-tmp/tmp_a09_poppy_*/`、`.agent-tmp/tmp_a09_poppytest_*/` | 官方工具临时副本和每次测试的独立目录，内有官方规定的 `.poppy/` 及测试证书 | 仅检查目录是否残留，不复制或打印身份文件 | 前者用完核对路径后清理，后者测试关闭监听后自动清理；异常残留先确认归属 |
 | `.agent-tmp/tmp_a09_tls_*/` | 仅本轮进程使用的本地测试证书目录，自动创建和清除，不进 Git | 只核查有无残留，不展示文件内容 | 正常退出自动移除，中断后确认测试已停止再清理 |
 | `tests/test_muse_sdk_link.py` | 长期专项测试，A-09 使用官方 Linux SDK 和进程内模拟服务端验证双侧聊订阅、发送与回复绑定，不使用真实账号 | [按固定 SDK 版本独立运行](quality/a-09-muse.md#复现互操作) | 随 Muse Link 接口保留，升级 SDK 时复测 |
 | `tests/test_muse_ble.py`、`tests/test_muse_ble/test_bridge.cs`、`tests/test_muse_ble/test_muse_ble.csproj` | 长期专项测试，Linux 管道、名称预检、收发长度、Windows 广播时序、单连接与 SDK 信息往返 | [构建与复测](../scripts/muse-ble/README.md#构建与复测) | 随 A-09 桥接工具保留 |
@@ -61,7 +63,7 @@
 | `output/tankei-site/tankei-static-caa101544bfe15ee.tar.gz` | A-02 文字提示确认前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/tankei-static-8ce2f8d4d36c694b.tar.gz` | A-03 开工前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/tankei-static-b5008774a381c718.tar.gz` | A-03 开工状态的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
-| `output/tankei-site/tankei-static-051668553469531f.tar.gz` | A-06、A-07 本人确认前的当前公开静态包回退副本，从保留的线上暂存包只读取回，不纳入 Git | 按[本机发布记录](architecture/02-北京服务器核查.md#开发站进度同步)核对清单和包摘要 | 当前进度更新回退窗口结束后复核保留或清理 |
+| `output/tankei-site/tankei-static-051668553469531f.tar.gz` | A-06、A-07 本人确认前的当前公开静态包回退副本，从保留的线上暂存包只读取回，不纳入 Git | 按[同步规则](../CONTRIBUTING.md#进度与-git-同步)及本机发布记录核对清单和包摘要 | 当前进度更新回退窗口结束后复核保留或清理 |
 | `output/tankei-site/tankei-static-<清单摘要前16位>.tar.gz` | 从 A-04 起每次更新前核对并保留的静态包，不入 Git | 核对本机发布记录、清单和压缩包摘要 | 对应节点回退窗口内保留 |
 | `output/tankei-site/` | 本机静态交付包、文件校验清单和配置，不纳入 Git | `SHA256SUMS` 对照发布记录；仅允许发布清单中的页面和标志 | 当前发布留作复核；重新生成前保留需要回退的版本 |
 | `archive/checks/tmp_tagmap_mobile_20261220_004302.png` | 本机历史截图，原 `output/playwright/` 证据 | 本机查看 | 旧工具验收或替代证据确认前保留 |
