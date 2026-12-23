@@ -2,7 +2,7 @@
 
 2026-12-23 · 连接适配 / Codex Desktop / GPT-5 · `009` · `v0.1.0.0-alpha009.2.1223` · 工作分支 `codex/a-03-core`。
 
-**当前：[方案 C](../decisions/0002-muse-cloud.md) 继续走云端。** Poppy 1.0 的一次真实只读 A、B、B、A 试点中，四次请求标记不同，但会话标记完全相同，未证明聊天隔离；临时入口已关闭。原会话业务联测仍受阻。未部署业务接口、创建连接器或启用轮询。无需重扫蓝牙或重复文档核查。
+**当前：Poppy 试点未证明聊天隔离；转核官方 Gadget Link 的同步工具回传。** Link 命令可能借平台调用 ID 将同步结果送回发起调用的当前轮，不必让外部服务猜聊天 ID；这是协议结构推断，尚未做真实 A/B 会话验证。它不解决工具调用结束后的异步主动回投。未配对、未接入 Core、未部署或发起真实任务；Windows 蓝牙发现不再重扫。
 
 ## Muse 云端只读验证
 
@@ -81,10 +81,20 @@
 | 路径 | 能确认什么 | 对 TANKEI 的限制 |
 |---|---|---|
 | 自定义 API / MCP 连接器 | Muse 主动出站，同一轮工具结果可供原聊天回复。凭据代理只证明连接获准 | 没有可供 Core 验真的会话、消息声明。手填标识、共享密钥都不证明归属；无平台事件去重、异步回投或用户收件保证 |
-| [Meta Gadget SDK](https://github.com/meta/muse-gadget-sdk/tree/dfff3ea5e2b97b493b0b6495cb290dd2221662ed/linux) | 官方设备通道，独立于普通连接器。[LinkSession](https://github.com/meta/muse-gadget-sdk/blob/dfff3ea5e2b97b493b0b6495cb290dd2221662ed/linux/src/musegadget/link_client.py) 支持按给定侧聊查存在性并订阅；[终端示例](https://github.com/meta/muse-gadget-sdk/blob/dfff3ea5e2b97b493b0b6495cb290dd2221662ed/linux/src/musegadget/terminal_chat.py) 处理 `message.user` | `open_side_chat` 的编号回显来自调用参数。事件可能缺少编号，用户角色也可能来自设备。`send_chat` 是设备发起用户消息，省略编号会发往主聊，陌生编号可能新建聊天。其应答不是助理回投或已读凭据，本版不调用 |
+| [Meta Gadget SDK](https://github.com/meta/muse-gadget-sdk/tree/main/linux) | 官方设备通道。[LinkSession](https://github.com/meta/muse-gadget-sdk/blob/main/linux/src/musegadget/link_client.py) 支持 `send_chat` 和按显式 `session_id` 订阅；命令调用以 Link 调用 ID 关联请求和结果 | `link.invoke` 不含来源聊天 ID。同步结果有望由 Muse 放回发起该工具调用的轮次，但目前只是协议结构推断。`send_chat` 是设备发起的用户消息，不是助理身份消息；异步侧聊发送仍需已知目标 ID，不能等同用户已读 |
 | 第三方 CLI / MCP | [muse-mcp](https://github.com/jsonpang/muse-mcp) 复用 [muse-cli](https://github.com/nikships/muse-cli) 的连接逻辑 | 不是两个独立通道。未证明最小权限、可信消息归属及助理交付，不接入个人登录态，不采集历史 |
 
-**历史候选：官方 SDK 加自写适配，现已暂停。** 不能按时间邻近、相同文案或最近一条消息拼接身份。事件回放按任务收件契约持久去重；结果不明先查记录，不自动重发。调度或钩子轮询如需试验另行授权，不能代替 A-10 主动送达证据。
+## Gadget Link 同步回传复核
+
+2026-12-23 · A-09 方案复核 / 连接适配 / Codex Desktop / GPT-5。对照官方 SDK 当前 Linux 文档与源码，以及 Apache-2.0 的 [niclydon/muse-mcp](https://github.com/niclydon/muse-mcp)。没有安装、配对、使用令牌或改动代码。
+
+官方 Link 命令通过 `link.invoke` 发起，SDK 内部用同一调用 ID 发送 `link.result`；调用载荷没有来源 `session_id`，命令处理器也拿不到该调用 ID。**推断：** 如果 TANKEI 请求在 Link 命令调用仍等待时同步完成，Muse 可按当前工具调用关联结果，不要求 Core 识别聊天 ID。这与 Poppy 的代理会话标记是两种不同机制；仍须在 A、B 两个空白侧聊各发无敏感唯一标记，实测结果是否只出现在各自调用轮次。平台调用 ID 目前不能直接作为 Core 的持久幂等键。该推断不覆盖超时后完成、主动提醒、跨轮推送或用户已读。
+
+官方 `send_chat` 和侧聊订阅支持显式目标 ID，可作为后续异步路线，但不自动注入调用者聊天身份。`muse-mcp` 证明社区封装可复用官方 SDK；当前项目暴露较宽工具集，其 README 将 per-caller 目标限制描述为目录约定和审计，而非代码强制授权。因此不直接安装整套服务；优先评估仅开放任务提交与状态返回的最小 Gadget 命令。
+
+**配对阻塞。** 首次配对仍需 Linux/BlueZ 环境及 BLE 外设。上游 Windows 发现问题记录了 Windows GATT 广播名称差异；另有 Android 14+ 协商 MTU 后写入超过 Windows 512 字节上限的兼容报告。当前 `scripts/muse-ble` 的名称预检失败，不能靠重复扫描解决；本轮不改 Windows 系统名、不重启、不运行会改系统 BlueZ 配置的安装器。可评估 USB BLE 设备直通 WSL 或其他 Linux 配对主机，但本地配对状态迁移到远端服务器尚无实测或官方保证，不能先承诺远端直连已成立。
+
+下一步只在有受支持的 Linux/BlueZ 配对环境后进行一次受限实测：先验证同步 Link 命令的 A/B 原会话回传，再评估配对状态能否安全迁移到远端 Linux 服务。没有这两项证据前，不创建云端业务入口，不启用后台轮询，不将 B01 记为通过。
 
 ### 配对前检查
 

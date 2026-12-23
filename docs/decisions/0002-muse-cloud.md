@@ -2,6 +2,8 @@
 
 2026-12-23 · A-09 / 连接适配 / Codex Desktop / GPT-5。本人选择方案 C：优先验证云端直连，暂停蓝牙设备路线。这里的 C 是接入方案选项，不是启动产品开发的 C 阶段。沿用 [ADR-0001](0001-local-first.md) 的部署和验收条件。尚未批准部署业务或启用后台任务。
 
+**状态更新：** Poppy A/B/B/A 试点结果为共享会话标记，不能用于聊天隔离。当前转核官方 Gadget Link 的同步调用回传；本页后续复核尚未通过真实会话，也没有批准设备配对或远端部署。
+
 ## 目标链路
 
 ```mermaid
@@ -52,9 +54,15 @@ flowchart LR
 | [znc15/MuseConnect](https://github.com/znc15/MuseConnect/blob/08a3c0059ffe42852f06cde99682f830b42c1445/src/muse_connect/core/push.py#L228-L306) · MIT | 外部 IM 订阅和通知 | 外部渠道不是 Muse 原聊天 |
 | [99apps-id/muse-relay-mcp](https://github.com/99apps-id/muse-relay-mcp/blob/0f3328db6ac24fd71fb0843f7d24f763e112eacf/server.js#L95-L166) · Apache-2.0 | 外部提交、轮询与按票号取回 | 票号不能证明原聊天身份 |
 | [Code-Hex/MuseKnock](https://github.com/Code-Hex/MuseKnock/blob/bd3e36081aa1ff5372550ea0bdf223e829e7b730/README.zh-CN.md#L79) · 许可未核明 | 区分已发送、未知和未发送 | 无蓝牙路径使用非公开认证，发送状态不能代替聊天收件 |
-| [niclydon/muse-mcp](https://github.com/niclydon/muse-mcp/blob/43299b2f4270e8994eff3978a72d1345abf93e4d/server.py#L1075-L1107) · Apache-2.0 | 对指定目标发送并跟踪应答 | 依赖设备配对，目标可指定不等于来源可验 |
+| [niclydon/muse-mcp](https://github.com/niclydon/muse-mcp) · Apache-2.0 | 基于官方 Gadget Link，向显式指定的侧聊发送并订阅 | 依赖 Linux Gadget 配对；当前 README 列出 39 个工具，并说明 per-caller 目标约束依靠目录约定和审计，不是代码强制；目标 ID 不等于可信来源聊天 ID |
 | [nikships/muse-cli](https://github.com/nikships/muse-cli/blob/5722a55f5bf6a91474429496648dc7b6d883a93e/src/muse_cli/chat.py#L96-L166) · MIT | 客户端收发行为参考 | 未提供本方案所需的可信调用来源 |
 | [jsonpang/muse-mcp](https://github.com/jsonpang/muse-mcp/blob/965cc2f197543a8762d3d7067038da6de962730a/muse_mcp/client.py#L221-L237) · MIT | MCP 封装参考 | 与上一项共用客户端逻辑，不能算独立通道 |
+
+## 后续复核 · 官方 Gadget Link
+
+2026-12-23 · Poppy A/B/B/A 只读试点的 `session_marker` 共用，已排除该标记作为聊天隔离依据。继续检查官方 [Meta Gadget SDK](https://github.com/meta/muse-gadget-sdk/tree/main/linux)：同步 `link.invoke` / `link.result` 依调用 ID 配对，当前协议载荷没有来源聊天 ID。若调用仍在等待中，Muse 有望将工具结果归回发起调用的轮次；这是待真实验证的结构推断，不是异步回投能力，也不是阅读回执。SDK 不把调用 ID 交给命令处理器，Core 仍须自行设计稳定幂等键。A、B 两聊天各一次唯一无敏感标记的同步命令实测，是下一条验收路径。
+
+异步发送可指定侧聊 `session_id`，但 Gadget 不会因此自动知道调用来自哪个侧聊。Windows 配对也不宜继续盲试：上游报告了设备名广播差异以及 Android 14+ 超过 Windows GATT 写入限制的问题。候选配对方式为受支持的 Linux/BlueZ + BLE；USB BLE 直通 WSL 或其他 Linux 主机可先评估。将本机配对状态复制到远端服务器没有完成实测，因此不当作已确认的部署方式。`muse-mcp` 只作 API 参考，不安装宽权限工具集。
 
 ## 分步验证
 
