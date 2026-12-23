@@ -64,6 +64,8 @@ flowchart LR
 
 箭头表示连接发起方或数据方向。N8P 主动连接后，Core 才能沿原连接下发受限指令。正式运行不依赖常开的个人电脑。主控和网页管理功能对等，但布局分别设计。若 Muse 暂时不可用，本机暂停和经认证的停止入口仍须可用。
 
+**A-09 的 [Windows 蓝牙桥](../../scripts/muse-ble/README.md)只在实验时使用。** 它连接主控手机的 Muse 与电脑里的测试 SDK，不与 N8P 通信。被控端经网络主动连接远端 Core，个人电脑不转发任务或结果。正式的 Muse 接入须另验脱离开发机运行，不能把本机 Gadget 验证当作远端就绪。
+
 ### 部署目标与建议代码位置
 
 已建立[设计变量](../../packages/design/)、[主控](../../apps/controller/README.md)与 [Web](../../apps/web/README.md)，覆盖 A-01 及 [A-02 只读摘要](../quality/a-02-status.md)，尚未连接独立的 [A-03 Core](../../services/core/README.md)。其余路径仍是建议。新模块按需迁移已核对的组件，不复制演示审批或假连接。
