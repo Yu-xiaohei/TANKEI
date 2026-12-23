@@ -93,3 +93,5 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 [MuseConnector](tankei_core/muse.py) 是本地回环客户端，不是对外聊天服务。用可信宿主的 `Origin` 和对应短期配对构造实例，`submit(chat, message_id, goal)` 提交，`collect(chat, task_id)` 手动取回。无待取事件时返回 `None`，成功时返回该事件的 `Receipt`，失败按 `ConnectorError` 类别处理。不得从对话正文构造身份、替换收件方或把配对值交给模型。
 
 [专项测试与真实联测条件](../../docs/quality/a-09-muse.md)覆盖回环 HTTP、单次授权和本地工具，真实宿主需另行提供[接收契约](../../contracts/README.md#原会话连接器)。本机 Alpha 不可作为公网服务运行，也不要求提供个人账户凭据。
+
+`009.2` 的[只读侧聊检查](tankei_core/muse_probe.py)只依赖两个读取方法，未装载设备 SDK。`probe_side_chats(link, sides, is_current=...)` 由隔离宿主传入批准的侧聊对和持续授权检查，返回两个无标识的 `Observation`。这不是任务连接器。用 `test_core_muse*.py` 运行原连接器与合成订阅自测，无需真实账号或设备。

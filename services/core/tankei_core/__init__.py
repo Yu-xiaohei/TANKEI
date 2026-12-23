@@ -5,6 +5,6 @@ MODULE_VERSIONS = {
     "permissions": "v0.1.0.0-alpha006.1.1223",
     "budget": "v0.1.0.0-alpha007.1.1223",
     "execution": "v0.1.0.0-alpha008.1.1223",
-    "muse": "v0.1.0.0-alpha009.1.1223",
+    "muse": "v0.1.0.0-alpha009.2.1223",
 }
 VERSION = MODULE_VERSIONS["muse"]

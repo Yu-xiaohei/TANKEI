@@ -37,7 +37,7 @@ class Chat:
 
 class MuseMappingTest(unittest.TestCase):
     def test_connector_is_part_of_the_core_build(self):
-        self.assertEqual(tankei_core.MODULE_VERSIONS.get("muse"), "v0.1.0.0-alpha009.1.1223")
+        self.assertEqual(tankei_core.MODULE_VERSIONS.get("muse"), "v0.1.0.0-alpha009.2.1223")
         self.assertEqual(tankei_core.VERSION, tankei_core.MODULE_VERSIONS["muse"])
 
     def test_identity_and_request_keys_are_scoped_and_stable(self):
