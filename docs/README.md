@@ -7,7 +7,7 @@
 | 本人查看进度 | [本地进度页](work/index.html) · [开发站进度](https://dev.tankei.yunobase.com/progress/) | [任务记录](work/tasks.json)是进度源；每个进度节点核对 Git 与开发站，公开页不展示证据正文及阻塞详情。[版本日志](版本日志.md)只记实际编号与交付 |
 | 开发与验证 | [开发任务](work/development.md) · [开发自测](work/self.md) · [集成测试](work/integration.md) · [产品验收](work/acceptance.md) | [判定规则](quality/README.md)区分模拟、真实接入、用例复核和本人整体验收。工作号 `A-02` 与用例 `A02` 不同 |
 | 新协作者 | [快速开始](development/quickstart.md) | [贡献与交接](../CONTRIBUTING.md)、[行为准则](../CODE_OF_CONDUCT.md)、[安全报告](../SECURITY.md) |
-| 判断某项能力何时做 | [范围、资源与风险](development/scope.md) | [工程地图及术语](architecture/map.md)、[架构决策](decisions/0001-local-first.md) |
+| 判断某项能力何时做 | [范围、资源与风险](development/scope.md) | [工程地图及术语](architecture/map.md)、[本地验证次序](decisions/0001-local-first.md)、[Muse 云端接入](decisions/0002-muse-cloud.md) |
 | 设计 / 客户端 | [设计语义和状态样例](design/README.md) · [跨端主题功能卡](features/theme/README.md) | [首块实施计划](plans/2026-12-22-design-baseline.md) · [A-01 验收记录](quality/a-01-theme.md) |
 | 设备状态 | [只读摘要功能卡](features/device-status/README.md) · [Web 体验页](../apps/web/alpha/status.html) | [A-02 离线自测与文字提示确认](quality/a-02-status.md) · [真机复验条件](work/integration.md#int-10) |
 | 品牌与动效 | [TK 母版与各端素材](../assets/brand/README.md) | [自动明暗标](../assets/brand/03-web/tankei-web-auto-theme.svg)、[动效 V2](../assets/brand/06-motion-v2/tankei-motion-v2-preview.html) |

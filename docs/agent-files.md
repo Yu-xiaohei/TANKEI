@@ -14,6 +14,8 @@
 | `tests/test_core_execution.py` | 长期测试，A-08 单次执行、停止拦截、未知结果待核对及本地地图来源与时间 | [分项复现](quality/a-08-execution.md) | 随执行状态机和本地测试工具保留 |
 | `tests/test_core_muse.py` | 长期测试，A-09 合成双会话映射、原会话手动收件、回执失败及去重，实际回环 HTTP 与隔离库 | [分项复现](quality/a-09-muse.md#复现) | 随会话接口、接收和回执契约保留 |
 | `tests/test_core_muse_probe.py` | 长期测试，A-09 两路侧聊合成事件、标识冲突、撤权、限时与关闭；不加载设备 SDK | [分项复现](quality/a-09-muse.md#复现) | 随只读检查与侧聊接口保留 |
+| `tests/test_muse_cloud.py`、`scripts/muse_cloud.py` | A-09 方案 C 独立 HTTPS 实验与专项测试，真实回环 TLS、一次性 PostgreSQL、虚构样例 | [运行条件与命令](quality/a-09-muse.md#方案-c-隔离验证) | 云端接入验证和回归期间保留，不挂载产品接口 |
+| `.agent-tmp/tmp_a09_tls_*/` | 仅本轮进程使用的本地测试证书目录，自动创建和清除，不进 Git | 只核查有无残留，不展示文件内容 | 正常退出自动移除，中断后确认测试已停止再清理 |
 | `tests/test_muse_sdk_link.py` | 长期专项测试，A-09 使用官方 Linux SDK 和进程内模拟服务端验证双侧聊订阅、发送与回复绑定，不使用真实账号 | [按固定 SDK 版本独立运行](quality/a-09-muse.md#复现互操作) | 随 Muse Link 接口保留，升级 SDK 时复测 |
 | `tests/test_muse_ble.py`、`tests/test_muse_ble/test_bridge.cs`、`tests/test_muse_ble/test_muse_ble.csproj` | 长期专项测试，Linux 管道、名称预检、收发长度、Windows 广播时序、单连接与 SDK 信息往返 | [构建与复测](../scripts/muse-ble/README.md#构建与复测) | 随 A-09 桥接工具保留 |
 | `output/test_a09/sdk-dfff3ea5/`、`output/test_a09/dotnet/` | 本机固定 SDK 副本及 .NET 工具构建目录，保留 SDK 与框架要求的文件名，不入 Git | [首次发现](../scripts/muse-ble/README.md#首次发现) | 手机联测和复查期间保留，工具停用后复核清理 |
