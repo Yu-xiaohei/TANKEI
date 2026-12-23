@@ -32,9 +32,12 @@ public sealed class Peer
 
 public static class Packets
 {
+    // Phone writes and SDK notifications have different limits.
+    public const int MaxWrite = 512;
+
     public static string Input(int mtu, byte[] packet)
     {
-        if (mtu is < 23 or > 517 || packet.Length is < 1 or > 160 || packet.Length > mtu - 3)
+        if (mtu is < 23 or > 517 || packet.Length is < 1 or > MaxWrite || packet.Length > mtu - 3)
             throw new InvalidDataException();
         return $"RX {mtu} {Convert.ToBase64String(packet)}";
     }

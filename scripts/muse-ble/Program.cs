@@ -1,10 +1,10 @@
 using Tankei.MuseBle;
 
 int seconds = 120;
-if (args.Length is < 1 or > 2 || args[0] is not ("--check" or "--radio-check" or "--discover" or "--pair") ||
+if (args.Length is < 1 or > 2 || args[0] is not ("--name-check" or "--check" or "--radio-check" or "--discover" or "--pair") ||
     (args.Length == 2 && (args[0] != "--discover" || !int.TryParse(args[1], out seconds) || seconds is < 1 or > 120)))
 {
-    Console.Error.WriteLine("TANKEI A-09: --check | --radio-check | --discover | --pair");
+    Console.Error.WriteLine("TANKEI A-09: --name-check | --check | --radio-check | --discover | --pair");
     return 2;
 }
 var mode = args[0];
@@ -29,9 +29,17 @@ try
         }
         return 0;
     }
+    var prefix = await RadioName.CheckAsync(window.Token);
+    Console.WriteLine("Local Bluetooth name check: " + prefix);
+    if (prefix is RadioName.Mismatch or RadioName.Unknown)
+    {
+        Console.Error.WriteLine("Not advertising. Do not rescan or rename the PC. See scripts/muse-ble/README.md.");
+        return 4;
+    }
+    if (mode == "--name-check") return 0;
     await using var pipe = new Bridge(mode == "--pair");
-    var name = await pipe.ReadyAsync(window.Token);
-    Console.WriteLine("SDK label: " + name + " (Windows may show the PC name)");
+    await pipe.ReadyAsync(window.Token);
+    Console.WriteLine("Local prefix only. Phone visibility has not been verified.");
     using var radio = await Radio.CreateAsync(false, window.Token);
     window.CancelAfter(TimeSpan.FromSeconds(seconds));
     Console.WriteLine($"{seconds}s max | Ctrl+C to stop");

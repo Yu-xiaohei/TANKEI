@@ -14,6 +14,16 @@ static void Reject(Action action)
     throw new Exception("Invalid frame accepted");
 }
 
+Check(RadioName.Classify("MuseGadget12ABCD") == RadioName.Standard);
+Check(RadioName.Classify("musegadget-12abcd") == RadioName.Standard);
+Check(RadioName.Classify("MuseGadget LAB") == RadioName.Standard);
+Check(RadioName.Classify("MG-TANKEI") == RadioName.Experimental);
+Check(RadioName.Classify("LAB-MuseGadget") == RadioName.Mismatch);
+Check(RadioName.Classify("ordinary-pc") == RadioName.Mismatch);
+Check(RadioName.Classify(null) == RadioName.Unknown);
+Check(RadioName.Classify(" ") == RadioName.Unknown);
+Console.WriteLine("PASS local radio name classification (not an over-the-air observation)");
+
 var peer = new Peer();
 Check(!peer.CanSend("phone"));
 Check(peer.Subscribe("phone", 1));
@@ -36,7 +46,14 @@ Check(Packets.Notification("TX " + Convert.ToBase64String(new byte[160]), 512).L
 Reject(() => Packets.Input(22, [1]));
 Reject(() => Packets.Input(518, [1]));
 Reject(() => Packets.Input(23, new byte[21]));
-Reject(() => Packets.Input(517, new byte[161]));
+foreach (var size in new[] { 161, 177, 241, 253, 512 })
+{
+    var data = new byte[size];
+    Check(Packets.Input(517, data) == "RX 517 " + Convert.ToBase64String(data));
+}
+Reject(() => Packets.Input(517, new byte[513]));
+Reject(() => Packets.Input(256, new byte[254]));
+Reject(() => Packets.Notification("TX " + Convert.ToBase64String(new byte[161]), 512));
 Reject(() => Packets.Notification("TX " + Convert.ToBase64String(new byte[21]), 20));
 Reject(() => Packets.Notification("TX /wA!", 20));
 Reject(() => Packets.Notification("TX ", 20));

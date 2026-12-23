@@ -4,7 +4,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：[A-09 本机蓝牙桥](docs/quality/a-09-muse.md#windows-蓝牙桥)已验证本机往返和广播启动，待主控手机检查设备发现。** 它只用于 Muse 实验，真实聊天尚未接通。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
+**当前：[A-09 主控手机未发现测试设备](docs/quality/a-09-muse.md#发现失败复核)，已补本地蓝牙名称预检，真实联测仍受阻。** 蓝牙桥只用于 Muse 实验，真实聊天尚未接通。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 
 | 我要做什么 | 入口 |
 |---|---|

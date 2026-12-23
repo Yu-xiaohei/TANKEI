@@ -18,6 +18,9 @@ from musegadget.ble_framing import CHUNK_STAGGER_S, MAX_PACKET_BYTES, ChunkAssem
 from musegadget.ble_setup import SetupController
 from musegadget.pairing import PairingSession
 
+MAX_WRITE_BYTES = 512
+MAX_RX_LINE = len(b"RX 517 \n") + 4 * ((MAX_WRITE_BYTES + 2) // 3)
+
 
 class PipeServer:
     """Replace only the BlueZ transport. The SDK still owns all pairing state."""
@@ -56,13 +59,13 @@ class PipeServer:
     def receive(self, line):
         if self.stopped.is_set():
             raise ConnectionError("closed")
-        if len(line) > 232 or not line.endswith(b"\n"):
+        if len(line) > MAX_RX_LINE or not line.endswith(b"\n"):
             raise ValueError("frame")
         direction, mtu, encoded = line[:-1].split(b" ")
         if direction != b"RX" or not mtu.isdigit() or not 23 <= int(mtu) <= 517:
             raise ValueError("frame")
         packet = base64.b64decode(encoded, validate=True)
-        if not 0 < len(packet) <= min(MAX_PACKET_BYTES, int(mtu) - 3):
+        if not 0 < len(packet) <= min(MAX_WRITE_BYTES, int(mtu) - 3):
             raise ValueError("packet")
         self._mtu = int(mtu)
         self.on_write(packet)
@@ -70,7 +73,7 @@ class PipeServer:
     def serve(self, source):
         try:
             while not self.stopped.is_set():
-                line = source.readline(233)
+                line = source.readline(MAX_RX_LINE + 1)
                 if not line:
                     raise ConnectionError("closed")
                 if line == b"END\n":

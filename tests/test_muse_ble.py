@@ -34,10 +34,29 @@ class BridgeTest(unittest.TestCase):
     def test_bad_frames_never_reach_the_controller(self):
         for line in (b"", b"RX 23 AQID", b"RX 23 \n", b"RX 23 ??\n", b"RX 22 AQID\n",
                      b"RX 518 AQID\n", b"RX 23 " + b"A" * 32 + b"\n",
-                     b"RX 517 " + b"A" * 216 + b"\n", b"OTHER 23 AQID\n"):
+                     b"RX 517 " + b"A" * 684 + b"\n", b"OTHER 23 AQID\n"):
             with self.subTest(size=len(line)), self.assertRaises(ValueError):
                 self.transport.receive(line)
         self.assertEqual(self.writes, [])
+
+    def test_android_writes_and_notifications_have_different_limits(self):
+        import base64
+
+        for size in (161, 177, 241, 253, 512):
+            packet = bytes(size)
+            self.transport.receive(b"RX 517 " + base64.b64encode(packet) + b"\n")
+            self.assertEqual(self.writes[-1], packet)
+        with self.assertRaises(ValueError):
+            self.transport.receive(b"RX 256 " + base64.b64encode(bytes(254)) + b"\n")
+        with self.assertRaises(ValueError):
+            self.transport.send_packets([bytes(161)])
+
+    def test_longest_legal_frame_survives_the_pipe_reader(self):
+        import base64
+
+        packet = bytes(512)
+        self.transport.serve(io.BytesIO(b"RX 517 " + base64.b64encode(packet) + b"\nEND\n"))
+        self.assertEqual(self.writes, [packet])
 
     def test_stop_prevents_later_traffic(self):
         self.transport.stop()

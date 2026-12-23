@@ -112,7 +112,7 @@ internal sealed class Radio : IDisposable
                 if (request == null) return;
                 bool respond = request.Option == GattWriteOption.WriteWithResponse;
                 if (pipe == null || !peer.CanSend(args.Session.DeviceId.Id) || request.Offset != 0 ||
-                    request.Value.Length is < 1 or > 160 || ++packets > 2048)
+                    request.Value.Length is < 1 or > Packets.MaxWrite || ++packets > 2048)
                 {
                     if (respond) request.RespondWithProtocolError(GattProtocolError.WriteNotPermitted);
                     ended.Cancel();

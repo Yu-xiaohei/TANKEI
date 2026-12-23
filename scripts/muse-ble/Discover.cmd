@@ -9,6 +9,12 @@ if not exist "%lab%" (
   exit /b 2
 )
 echo TANKEI - Muse discovery only. No account pairing.
+"%lab%" --name-check
+if errorlevel 1 (
+  popd
+  pause
+  exit /b 4
+)
 echo Open Muse on your main phone.
 choice /C YN /M "Start 120-second discovery"
 if not "%errorlevel%"=="1" (
