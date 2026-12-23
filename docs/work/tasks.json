@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "tasks": [
     {"id":"P-01","title":"资料整理与私有边界","owner":"工程维护","needs":[],"check":"逐文件核对归档、离线重建旧工具、检查 Git 排除范围","state":"done","evidence":"docs/quality/preparation.md"},
     {"id":"P-02","title":"工程入口与离线检查","owner":"工程维护","needs":["P-01"],"check":"可从根目录重建进度页；示例、清单、依赖、链接检查通过","state":"done","evidence":"docs/quality/preparation.md"},
@@ -11,7 +11,7 @@
     {"id":"A-06","title":"来源绑定与会话隔离","owner":"权限治理","needs":["A-04"],"state":"done","check":"A03 · 两条会话隔离，连接授权撤销、冻结或版本过期时停止新动作，未知结果先核对。H-01 本人分块确认通过","review":true,"accepted":true,"version":"v0.1.0.0-alpha006.1.1223","evidence":"docs/quality/a-06-permissions.md"},
     {"id":"A-07","title":"预算预留与余额核对","owner":"权限治理","needs":["A-04"],"state":"done","check":"A04 · 两个任务争最后一份预算不会超支，回执丢失不释放，空闲无付费调用。H-01 本人分块确认通过","review":true,"accepted":true,"version":"v0.1.0.0-alpha007.1.1223","evidence":"docs/quality/a-07-budget.md"},
     {"id":"A-08","title":"执行单元与本地测试工具","owner":"任务执行","needs":["A-05","A-06","A-07"],"state":"done","version":"v0.1.0.0-alpha008.1.1223","evidence":"docs/quality/a-08-execution.md","check":"A01 / C01 · 单负责人，仅运行一次，无设备工具任务不申请手机；中止后无后续动作"},
-    {"id":"A-09","title":"Muse 提交与原会话取回","owner":"连接适配","needs":["A-08"],"state":"blocked","blocker":"一次性 Poppy 只读试点中，A/B/B/A 四次有效请求的协议会话标记全部相同，未证明聊天隔离；临时入口已关闭。无原聊天绑定、任务回传或收件证据，不开放私人查件","version":"v0.1.0.0-alpha009.2.1223","evidence":"docs/quality/a-09-poppy.md","check":"B01 · 本机 Poppy 1.0 协议与试点边界 15 项通过，官方校验器 37 项通过、4 项不适用。真实试点四次请求标记不同、会话标记相同；仍须找到可验证的聊天级绑定与回传证据，才能验证两个聊天分别取件、实际展示、延迟与费用","review":true},
+    {"id":"A-09","title":"Muse 提交与原会话取回","owner":"连接适配","needs":["A-08"],"state":"blocked","blocker":"一次性 Poppy 只读试点中，A/B/B/A 四次有效请求的协议会话标记全部相同，未证明聊天隔离；临时入口已关闭。无原聊天绑定、任务回传或收件证据，不开放私人查件","version":"v0.1.0.0-alpha009.2.1223","evidence":"docs/quality/a-09-poppy.md","check":"B01 · Poppy A/B/B/A 会话标记共用，未证明原会话隔离。下一步验证官方 Gadget Link 同轮命令结果是否回到发起对话；仍须真实展示、延迟与费用证据","review":true},
     {"id":"A-10","title":"Muse 断线恢复与主动提醒","owner":"连接适配","needs":["A-09"],"check":"B02 · 断线、重复取回和环境切换；主动提醒与手动查询分别取证，失败标明阻塞","review":true},
     {"id":"A-11","title":"N8P 配对与只读上报","owner":"被控端","needs":["A-06"],"state":"active","version":"v0.1.0.0-alpha010.1.1223","check":"本地配对申请和模拟本人决定 14 项通过；仍须完成可信身份、持久绑定、撤销及急停，真机主动连接远端服务并核对读数、断网和过期状态","review":true},
     {"id":"A-12","title":"单前台许可与人工接管","owner":"被控端","needs":["A-11","A-08"],"check":"C03 安全预检：30 秒许可、两任务争用、断线、重启、急停，旧许可不能复用；闭环后复验","review":true},
