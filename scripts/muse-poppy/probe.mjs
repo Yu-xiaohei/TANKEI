@@ -1,5 +1,5 @@
-// A-09 only. The test harness owns the TLS listener and disposable agent.
-import {createHmac, randomBytes} from 'node:crypto';
+// A-09 only. Never delegates to Core or looks up user data.
+import {createHash, createHmac, randomBytes} from 'node:crypto';
 import {calculateJwkThumbprint, createLocalJWKSet, decodeProtectedHeader, importJWK, jwtVerify} from 'jose';
 
 const path = '/probe/v1/continuity';
@@ -45,10 +45,95 @@ function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-export function createProbe({origin, clientId, jwks}) {
+export function createProbe({origin, clientId, jwks, addresses = ['127.0.0.1'], socketGuard}) {
   const {host, hostname, port} = new URL(origin);
-  if (hostname !== '127.0.0.1' || !port || origin !== `https://${host}` ||
-      clientId !== `${origin}/test-agent/agent.json`) throw new Error('loopback test only');
+  if (!Array.isArray(addresses) || addresses.some(a => a !== '127.0.0.1' && a !== '::1') ||
+      !addresses.includes(hostname) || !port || origin !== `https://${host}` ||
+      clientId !== `${origin}/test-agent/agent.json` || !Array.isArray(jwks?.keys)) {
+    throw new Error('loopback test only');
+  }
+  const accepts = socket => socket.encrypted && addresses.includes(socket.localAddress) &&
+    (!socketGuard || socketGuard(socket));
+  return endpoint({host, origin, clientId, jwks}, accepts);
+}
+
+export const MAX_TRIAL_MS = 30 * 60 * 1000;
+export const MUSE_AGENT = 'https://muse.ai/poppy/agent.json';
+
+// Only the operator fetches the public metadata, never a request to the trial.
+export async function museRoots({checked, client_id, jwks_uri, versions, jwks}) {
+  const age = Date.now() - checked;
+  if (!Number.isSafeInteger(checked) || age < 0 || age > 300000 || client_id !== MUSE_AGENT ||
+      jwks_uri !== 'https://muse.ai/poppy/jwks.json' || !Array.isArray(versions) ||
+      !versions.includes('1.0') || !Array.isArray(jwks?.keys) ||
+      !jwks.keys.length || jwks.keys.length > 16) throw new Error('invalid operator snapshot');
+  const ids = new Set();
+  for (const key of jwks.keys) {
+    if (key.kty !== 'EC' || key.crv !== 'P-256' || key.use !== 'sig' || key.alg !== 'ES256' ||
+        !text(key.kid) || ids.has(key.kid) ||
+        Object.keys(key).some(k => !['kty','crv','x','y','kid','use','alg'].includes(k))) {
+      throw new Error('unexpected key');
+    }
+    const imported = await importJWK(key, 'ES256');
+    if (imported.type !== 'public' || !imported.usages.includes('verify')) throw new Error('invalid key');
+    ids.add(key.kid);
+  }
+  return {keys:structuredClone(jwks.keys)};
+}
+
+// A dedicated local socket behind the TLS terminator, never a TCP service.
+export function createSocketTrial({origin, clientId, jwks, socketPath, report, stop = () => {},
+  now = () => performance.now()}) {
+  const parsedOrigin = new URL(origin);
+  const {host} = parsedOrigin;
+  if (parsedOrigin.protocol !== 'https:' || parsedOrigin.username || parsedOrigin.password ||
+      parsedOrigin.pathname !== '/' || parsedOrigin.search || parsedOrigin.hash ||
+      origin !== parsedOrigin.origin || !text(socketPath) || typeof report !== 'function') {
+    throw new Error('invalid trial config');
+  }
+  const started = now();
+  const groups = new Map();
+  let metadataCount = 0, reads = 0, closed = false;
+  function close(reason) {
+    if (closed) return;
+    closed = true;
+    stop(reason);
+  }
+  const trial = {
+    expired() {
+      const elapsed = now() - started;
+      if (!Number.isFinite(elapsed) || elapsed < 0 || elapsed >= MAX_TRIAL_MS) close('expired');
+      return closed;
+    },
+    metadata() {
+      if (++metadataCount <= 32) return true;
+      close('metadata_limit');
+      return false;
+    },
+    reject() { close('unverified'); },
+    close(reason = 'operator') { close(reason); },
+    accept({session_marker:session, request_marker:request}) {
+      if (!groups.has(session)) groups.set(session, groups.size + 1);
+      const digest = createHash('sha256').update(`${session}:${request}`).digest('hex');
+      report({index:++reads, group:groups.get(session), digest});
+      if (reads === 4) close('complete');
+    },
+    status() { return {closed, reads, metadata:metadataCount}; }
+  };
+  const validSocket = process.platform === 'win32'
+    ? /^\\\\\.\\pipe\\tmp_tankei_[0-9A-Za-z_-]+$/.test(socketPath)
+    : /^\.\/tmp_tankei_[0-9A-Za-z_-]+\.sock$/.test(socketPath) ||
+      socketPath === '/run/tankei-muse-poppy/trial.sock';
+  if (!validSocket) {
+    throw new Error('invalid trial socket');
+  }
+  return endpoint({host, origin, clientId, jwks}, socket =>
+    typeof socket.server.address() === 'string' && socket.server.address() === socketPath, trial);
+}
+
+const discoveryPath = '/.well-known/poppy.json';
+
+function endpoint({host, origin, clientId, jwks}, accepts, trial, socketOptions = {}) {
   const roots = createLocalJWKSet(jwks);
   const runKey = randomBytes(32);
   const marker = (...parts) => createHmac('sha256', runKey).update(JSON.stringify(parts))
@@ -79,11 +164,10 @@ export function createProbe({origin, clientId, jwks}) {
     }}}
   };
   const handle = async (req, res) => {
-    if (!req.socket.encrypted || req.socket.remoteAddress !== hostname ||
-        req.socket.localAddress !== hostname || req.socket.localPort !== Number(port) ||
-        req.headersDistinct.host?.length !== 1 || req.headers.host !== host) {
+    if (!accepts(req.socket) || req.headersDistinct.host?.length !== 1 || req.headers.host !== host) {
       return send(res, 403, {error:'denied'});
     }
+    if (trial?.expired()) return send(res, 410, {error:'closed'});
     if (req.method !== 'GET') {
       res.setHeader('Allow', 'GET');
       return send(res, 405, {error:'method'});
@@ -93,16 +177,28 @@ export function createProbe({origin, clientId, jwks}) {
         (headers['content-length'] && req.headers['content-length'] !== '0')) {
       return send(res, 400, {error:'invalid'});
     }
-    if (req.url === '/.well-known/poppy.json') return send(res, 200, discovery);
-    if (req.url === '/openapi.json') return send(res, 200, api);
+    if (trial && (req.url === '/.well-known/poppy.json' || req.url === '/openapi.json') &&
+        (req.headersDistinct['poppy-session'] || req.headersDistinct['poppy-version'])) {
+      trial.reject();
+      return send(res, 400, {error:'invalid'});
+    }
+    if (req.url === '/.well-known/poppy.json' || req.url === '/openapi.json') {
+      if (trial && !trial.metadata()) return send(res, 429, {error:'limit'});
+      return send(res, 200, req.url === '/openapi.json' ? api : discovery);
+    }
     if (req.url !== path) return send(res, 404, {error:'not_found'});
     if (headers['poppy-version']?.length !== 1 || !/^1\.\d+$/.test(req.headers['poppy-version'])) {
+      trial?.reject();
       return send(res, 400, {error:'version_unsupported'});
     }
-    const invalid = () => send(res, 400, {error:'invalid_session'});
+    const invalid = () => {
+      trial?.reject();
+      return send(res, 400, {error:'invalid_session'});
+    };
     if (headers['poppy-session']?.length !== 1) return invalid();
     const claims = await verifySession(req.headers['poppy-session'], roots, clientId, origin)
       .catch(() => null);
+    if (trial?.expired()) return send(res, 410, {error:'closed'});
     if (!claims) return invalid();
     // No await between checking and recording. This scope is a single test process.
     const now = Math.floor(Date.now() / 1000);
@@ -115,6 +211,7 @@ export function createProbe({origin, clientId, jwks}) {
       session_marker:marker('session', clientId, claims.sub, claims.sid),
       request_marker:randomBytes(16).toString('hex')
     };
+    trial?.accept(result);
     // Keep four digests and a possible overflow witness, never the raw claims or headers.
     if (observations.length < 5) {
       observations.push(marker('response', result.session_marker, result.request_marker));
@@ -134,5 +231,9 @@ export function createProbe({origin, clientId, jwks}) {
     if (a !== a2 || b !== b2) return 'changed';
     return a === b ? 'shared' : 'separate';
   };
+  if (trial) {
+    handle.close = () => trial.close();
+    handle.status = () => trial.status();
+  }
   return handle;
 }

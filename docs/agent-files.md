@@ -15,7 +15,7 @@
 | `tests/test_core_muse.py` | 长期测试，A-09 合成双会话映射、原会话手动收件、回执失败及去重，实际回环 HTTP 与隔离库 | [分项复现](quality/a-09-muse.md#复现) | 随会话接口、接收和回执契约保留 |
 | `tests/test_core_muse_probe.py` | 长期测试，A-09 两路侧聊合成事件、标识冲突、撤权、限时与关闭；不加载设备 SDK | [分项复现](quality/a-09-muse.md#复现) | 随只读检查与侧聊接口保留 |
 | `tests/test_muse_cloud.py`、`scripts/muse_cloud.py` | A-09 方案 C 独立 HTTPS 实验与专项测试，真实回环 TLS、一次性 PostgreSQL、虚构样例 | [运行条件与命令](quality/a-09-muse.md#方案-c-隔离验证) | 云端接入验证和回归期间保留，不挂载产品接口 |
-| `tests/test_muse_poppy.mjs`、`scripts/muse-poppy/` | A-09 真实回环 HTTPS、无业务登录的协议请求与官方测试代理互操作 | [定版材料及复现](quality/a-09-poppy.md#复现) | 独立专项保留，不进 Core 或默认离线自检；依赖可按锁文件重建 |
+| `tests/test_muse_poppy.mjs`、`tests/test_muse_poppy_trial.mjs`、`scripts/muse-poppy/` | A-09 回环 HTTPS、官方测试代理互操作，以及真实试点启动前的签名、四次读取、30 分钟和关闭边界；启动器不接 Core 或业务数据 | [定版材料及复现](quality/a-09-poppy.md#复现) | 独立专项保留，不进 Core 或默认离线自检；依赖可按锁文件重建；公网试点仍须另过共用主机准入 |
 | `.agent-tmp/tmp_a09_poppy_*/`、`.agent-tmp/tmp_a09_poppytest_*/` | 官方工具临时副本和每次测试的独立目录，内有官方规定的 `.poppy/` 及测试证书 | 仅检查目录是否残留，不复制或打印身份文件 | 前者用完核对路径后清理，后者测试关闭监听后自动清理；异常残留先确认归属 |
 | `.agent-tmp/tmp_a09_tls_*/` | 仅本轮进程使用的本地测试证书目录，自动创建和清除，不进 Git | 只核查有无残留，不展示文件内容 | 正常退出自动移除，中断后确认测试已停止再清理 |
 | `tests/test_muse_sdk_link.py` | 长期专项测试，A-09 使用官方 Linux SDK 和进程内模拟服务端验证双侧聊订阅、发送与回复绑定，不使用真实账号 | [按固定 SDK 版本独立运行](quality/a-09-muse.md#复现互操作) | 随 Muse Link 接口保留，升级 SDK 时复测 |

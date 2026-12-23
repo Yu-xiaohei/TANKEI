@@ -15,7 +15,7 @@
 
 ## 复现
 
-在仓库根目录，使用原始换行的官方源码副本，设置 `TANKEI_POPPY_KIT` 指向包含 `kit/company/` 的根。已有副本时将 `$dir` 设为其路径并跳过前四行。首次联网准备后，[专项](../../tests/test_muse_poppy.mjs)只访问回环，和 `node scripts/prepare.mjs` 分开。
+在仓库根目录，使用原始换行的官方源码副本，设置 `TANKEI_POPPY_KIT` 指向包含 `kit/company/` 的根。已有副本时将 `$dir` 设为其路径并跳过前四行。首次联网准备后，[专项](../../tests/test_muse_poppy.mjs)和[试点边界测试](../../tests/test_muse_poppy_trial.mjs)只访问回环，和 `node scripts/prepare.mjs` 分开。
 
 ```powershell
 $ref = '1eef4ecc98c8f6e3b7199e644a1dc8e9a95c293e'
@@ -24,7 +24,7 @@ git -c core.autocrlf=false clone --no-checkout https://github.com/personal-agent
 git -C $dir -c core.autocrlf=false restore --source=$ref --worktree -- kit/company/validate kit/company/schemas LICENSE
 $env:TANKEI_POPPY_KIT = $dir
 npm.cmd ci --prefix scripts/muse-poppy --ignore-scripts --no-audit --no-fund
-node --test tests/test_muse_poppy.mjs
+node --test tests/test_muse_poppy.mjs tests/test_muse_poppy_trial.mjs
 ```
 
 首次对照 GitHub 定版目录逐项核实校验器和 Schema 共 58 个运行文件，测试在导入前重核组合摘要。使用 [jose 6.3.1](../../scripts/muse-poppy/package-lock.json) 核对委托与请求签名。工具未引入 Core、产品数据库或 SDK，不读外部账户。本地临时身份和证书随测试目录一起移除。停止时先关闭本轮监听；不把 `.poppy/`、请求头、原始身份或密钥复制到仓库、聊天或报告。
@@ -43,6 +43,14 @@ node --test tests/test_muse_poppy.mjs
 | 官方校验器 | 选择 `discovery.`、`openapi.`、`session.`，启用 `--probe-session`，37 项通过，失败、警告和无法判定均为 0。跳过 4 项：无多版本声明及跨版本对照、无扩展、没有需要另测的对话、反馈或浏览器端点。未检验登录、业务写入、其他协议接口或生产合规 |
 
 另在 `services/core/` 按[原连接器专项命令](a-09-muse.md#复现)复跑 `test_core_muse*.py`，合成会话、隔离库与侧聊检查 22 项通过。未重跑设备 SDK 或完整 Core 套件。
+
+## 真实试点预检
+
+2026-12-23，本机 Node 24.13.0 完成试点启动边界补充。新增启动器只接受不超过 5 分钟的 Muse `agent.json` / `jwks.json` 操作者快照，核对固定 Muse `client_id`、Poppy 1.0 和 ES256 公钥；请求处理只挂本机 Unix socket，不开公网 TCP。单轮最多 32 次元数据读取、4 次有效签名 GET，最长 30 分钟；未验签、重复请求或异常版本会关闭本轮进程。日志只写序号、分组号和标记摘要，不保留请求头或原始会话标识。
+
+19:55 北京时间仅 GET Muse 声明的 JWKS 地址，HTTP 200、420 字节、2 把签名公钥；字段为 `alg/crv/kid/kty/use/x/y`，没有密钥落盘。本机协议公告声明 Poppy `1.0`、`0.4`、`0.3`；仅证明可读取公开密钥材料，不代表 Muse 实际发出签名请求。
+
+`node --test tests/test_muse_poppy.mjs tests/test_muse_poppy_trial.mjs` 共 15 项通过，其中官方校验器 37 项通过、4 项不适用，试点边界 8 项通过。**这仍是本机合成测试，不是 Muse 实际调用。** 本机使用 Node 24；服务器现有 Node 18 不在 `jose 6` 支持范围内。项目共用主机准入要求的异地第三方监测、告警送达、对应时段原站基线和恢复演练尚无完整证据；因此本轮没有新增 Nginx 路由、没有启动公网端点，也没有改动线上站点。当前授权的 30 分钟 / 4 次预算尚未开始计时，`INT-07` 仍阻塞，`B01` 未通过。
 
 ## 真实试点条件
 
