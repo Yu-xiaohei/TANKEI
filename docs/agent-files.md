@@ -14,6 +14,7 @@
 | `tests/test_core_execution.py` | 长期测试，A-08 单次执行、停止拦截、未知结果待核对及本地地图来源与时间 | [分项复现](quality/a-08-execution.md) | 随执行状态机和本地测试工具保留 |
 | `tests/test_core_muse.py` | 长期测试，A-09 合成双会话映射、原会话手动收件、回执失败及去重，实际回环 HTTP 与隔离库 | [分项复现](quality/a-09-muse.md#复现) | 随会话接口、接收和回执契约保留 |
 | `tests/test_core_muse_probe.py` | 长期测试，A-09 两路侧聊合成事件、标识冲突、撤权、限时与关闭；不加载设备 SDK | [分项复现](quality/a-09-muse.md#复现) | 随只读检查与侧聊接口保留 |
+| `tests/test_muse_sdk_link.py` | 长期专项测试，A-09 使用官方 Linux SDK 和进程内模拟服务端验证双侧聊订阅、发送与回复绑定，不使用真实账号 | [按固定 SDK 版本独立运行](quality/a-09-muse.md#复现互操作) | 随 Muse Link 接口保留，升级 SDK 时复测 |
 | `tests/test_core_h01.py`、`apps/web/alpha/h01-data.js` | H-01 隔离库联测和脱敏离线记录 | 按[对照单](quality/h-01.md)执行，只有显式 `--write` 更新记录 | 保留至合测结束并有替代证据 |
 | `tests/test_h01_web.cjs` | 长期测试，离线回放、独立结论和缺失记录 | 具备 Chrome 和 Playwright 时执行 `node tests/test_h01_web.cjs` | 随 H-01 入口保留 |
 | `output/playwright/test_h01/test_h01_web_*.png` | 桌面起始、完成及深色窄屏截图，不纳入 Git | 打开 PNG，使用上述浏览器测试复现 | 保留至合测及替代证据确认 |
