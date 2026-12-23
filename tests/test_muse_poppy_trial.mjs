@@ -1,11 +1,13 @@
 // Signed requests are synthetic. No Muse identity, credentials or TCP listener.
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
 import {once} from 'node:events';
-import {existsSync} from 'node:fs';
+import {existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer, request} from 'node:http';
 import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import * as probe from '../scripts/muse-poppy/probe.mjs';
@@ -19,7 +21,7 @@ const operation = '/probe/v1/continuity';
 const discovery = '/.well-known/poppy.json';
 const id = () => randomBytes(16).toString('base64url');
 
-async function syntheticAgent() {
+async function syntheticAgent(agentClientId = clientId, agentOrigin = origin) {
   const root = await generateKeyPair('ES256');
   const signing = await generateKeyPair('ES256');
   const jwk = await exportJWK(signing.publicKey);
@@ -27,10 +29,10 @@ async function syntheticAgent() {
   const jwks = {keys:[{...await exportJWK(root.publicKey), kid:'local', alg:'ES256', use:'sig'}]};
   const delegation = await new SignJWT({cnf:{jwk}})
     .setProtectedHeader({typ:'poppy-delegation+jwt', alg:'ES256', kid:'local'})
-    .setIssuer(clientId).setIssuedAt().setExpirationTime('5m').setJti(id()).sign(root.privateKey);
-  const sign = sid => new SignJWT({sid, htm:'GET', htu:origin + operation})
+    .setIssuer(agentClientId).setIssuedAt().setExpirationTime('5m').setJti(id()).sign(root.privateKey);
+  const sign = sid => new SignJWT({sid, htm:'GET', htu:agentOrigin + operation})
     .setProtectedHeader({alg:'ES256', typ:'poppy-session+jwt', kid, poppy_dlg:delegation})
-    .setSubject('sample').setIssuer(clientId).setAudience(origin).setIssuedAt().setJti(id())
+    .setSubject('sample').setIssuer(agentClientId).setAudience(agentOrigin).setIssuedAt().setJti(id())
     .sign(signing.privateKey);
   return {sign, jwks};
 }
@@ -72,6 +74,65 @@ async function setup(t) {
     });
   };
   return {read, events, stops, advance:ms => { elapsed += ms; }, config};
+}
+
+async function launchLinuxTrial(t, {socketGroup, trialOrigin = origin} = {}) {
+  const directory = mkdtempSync(join(tmpdir(), 'tmp_tankei_poppy_runtime_'));
+  if (socketGroup) {
+    const [, , gid] = execFileSync('getent', ['group', socketGroup], {encoding:'utf8'})
+      .trim().split(':');
+    assert.match(gid, /^\d+$/);
+    execFileSync('sudo', [
+      '-n','chown',`${process.getuid()}:${Number(gid)}`,directory
+    ]);
+    execFileSync('sudo', ['-n','chmod','2750',directory]);
+  }
+  const socketPath = `./tmp_tankei_${id()}.sock`;
+  const socketFile = join(directory, socketPath.slice(2));
+  const program = fileURLToPath(new URL('../scripts/muse-poppy/trial.mjs', import.meta.url));
+  const agent = await syntheticAgent('https://muse.ai/poppy/agent.json', trialOrigin);
+  const child = spawn(process.execPath, [program, trialOrigin, socketPath], {
+    cwd:directory, stdio:['pipe','pipe','pipe']
+  });
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const closed = once(child, 'close');
+      child.kill('SIGKILL');
+      await closed;
+    }
+    rmSync(directory, {recursive:true, force:true});
+  });
+  child.stdin.end(JSON.stringify({
+    checked:Date.now(), client_id:'https://muse.ai/poppy/agent.json',
+    jwks_uri:'https://muse.ai/poppy/jwks.json', versions:['1.0'], jwks:agent.jwks
+  }));
+  const end = Date.now() + 6000;
+  while (Date.now() < end && child.exitCode === null && child.signalCode === null) {
+    try {
+      if (lstatSync(socketFile).isSocket()) break;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(existsSync(socketFile), 'trial should create its local socket');
+  return {child, socketFile, agent};
+}
+
+function signedRead(socketPath, agent, sid, requestOrigin = origin) {
+  return agent.sign(sid).then(token => new Promise((resolve, reject) => {
+    const req = request({
+      socketPath, path:operation, agent:false, timeout:4000,
+      headers:{Host:new URL(requestOrigin).host, 'Poppy-Version':'1.0', 'Poppy-Session':token}
+    }, res => {
+      let raw = '';
+      res.setEncoding('utf8').on('data', chunk => { raw += chunk; });
+      res.on('end', () => resolve({status:res.statusCode, body:JSON.parse(raw)}));
+    });
+    req.on('timeout', () => req.destroy(new Error('socket timeout')));
+    req.on('error', reject);
+    req.end();
+  }));
 }
 
 test('trial: exactly four reads; a signed fifth and all metadata are closed', async t => {
@@ -171,4 +232,193 @@ test('trial: launcher refuses untrusted metadata without opening a listener', as
   const [status] = await done;
   assert.equal(status, 2);
   assert.equal(output.trim(), 'trial unavailable');
+});
+
+test('trial: Linux socket is private to its owner and Nginx group', {skip:process.platform !== 'linux'}, async t => {
+  const {child, socketFile} = await launchLinuxTrial(t);
+  assert.equal(lstatSync(socketFile).mode & 0o777, 0o660);
+});
+
+test('trial: SIGTERM closes and removes the Linux socket', {skip:process.platform !== 'linux'}, async t => {
+  const {child, socketFile} = await launchLinuxTrial(t);
+  const closed = once(child, 'close');
+  child.kill('SIGTERM');
+  await closed;
+  assert.equal(existsSync(socketFile), false);
+});
+
+test('trial: four signed reads remove the Linux socket after shutdown', {skip:process.platform !== 'linux'}, async t => {
+  const {child, socketFile, agent} = await launchLinuxTrial(t);
+  const closed = once(child, 'close');
+  for (const sid of [id(), id(), id(), id()]) {
+    assert.equal((await signedRead(socketFile, agent, sid)).status, 200);
+  }
+  await closed;
+  assert.equal(existsSync(socketFile), false);
+});
+
+test('trial: Nginx worker group can reach discovery through the private socket', {
+  skip:process.platform !== 'linux' || !process.env.TANKEI_TEST_POPPY_SOCKET_GROUP
+}, async t => {
+  const group = process.env.TANKEI_TEST_POPPY_SOCKET_GROUP;
+  const {child, socketFile, agent} = await launchLinuxTrial(t, {
+    socketGroup:group, trialOrigin:'https://dev.tankei.yunobase.com'
+  });
+  const socket = lstatSync(socketFile);
+  const directory = lstatSync(dirname(socketFile));
+  const [, , gid] = execFileSync('getent', ['group', group], {encoding:'utf8'}).trim().split(':');
+  assert.equal(directory.gid, Number(gid));
+  assert.equal(directory.mode & 0o7777, 0o2750);
+  assert.equal(socket.gid, Number(gid));
+  assert.equal(socket.mode & 0o777, 0o660);
+  const script = `
+    const {request}=require('node:http');
+    const req=request({
+      socketPath:${JSON.stringify(socketFile)},
+      path:'/.well-known/poppy.json',
+      headers:{Host:'dev.tankei.yunobase.com'}
+    }, res => {
+      let body='';
+      res.setEncoding('utf8').on('data', chunk => body += chunk);
+      res.on('end', () => {
+        if (res.statusCode !== 200 ||
+            JSON.parse(body).organization.domain !== 'dev.tankei.yunobase.com') process.exitCode=1;
+      });
+    });
+    req.on('error', error => {
+      process.stderr.write(error.code || 'socket request failed');
+      process.exitCode=1;
+    });
+    req.end();
+  `;
+  const body = execFileSync('sudo', [
+    '-n','-u',group,'/usr/bin/node','-e',script
+  ], {encoding:'utf8', timeout:5000});
+  assert.equal(body, '');
+  const closed = once(child, 'close');
+  child.kill('SIGTERM');
+  await closed;
+});
+
+test('trial: Nginx proxy preserves Host and path over the private socket', {
+  skip:process.platform !== 'linux' || !process.env.TANKEI_TEST_POPPY_SOCKET_GROUP
+}, async t => {
+  const group = process.env.TANKEI_TEST_POPPY_SOCKET_GROUP;
+  const {child, socketFile, agent} = await launchLinuxTrial(t, {
+    socketGroup:group, trialOrigin:'https://dev.tankei.yunobase.com'
+  });
+  const direct = await signedRead(socketFile, agent, id(), 'https://dev.tankei.yunobase.com');
+  assert.equal(direct.status, 200, JSON.stringify(direct.body));
+  const root = dirname(socketFile);
+  const nginxDir = join(root, 'nginx');
+  const previewSocket = join(nginxDir, 'preview.sock');
+  const nginxBin = execFileSync('which', ['nginx'], {encoding:'utf8'}).trim();
+  mkdirSync(join(nginxDir, 'temp/body'), {recursive:true});
+  mkdirSync(join(nginxDir, 'temp/proxy'), {recursive:true});
+  const config = `
+worker_processes 1;
+pid nginx.pid;
+error_log stderr;
+events { worker_connections 16; }
+http {
+  access_log off;
+  client_body_temp_path temp/body;
+  proxy_temp_path temp/proxy;
+  server {
+    listen unix:${previewSocket};
+    server_name _;
+${[
+  '/.well-known/poppy.json',
+  '/openapi.json',
+  operation
+].map(path => `    location = ${path} {
+      limit_except GET { deny all; }
+      client_max_body_size 1k;
+      proxy_pass http://unix:${socketFile}:${path};
+      proxy_http_version 1.1;
+      proxy_set_header Host dev.tankei.yunobase.com;
+      proxy_set_header Connection "";
+      proxy_connect_timeout 2s;
+      proxy_send_timeout 5s;
+      proxy_read_timeout 5s;
+      proxy_buffering off;
+    }`).join('\n')}
+  }
+}
+`;
+  writeFileSync(join(nginxDir, 'preview.conf'), config, {mode:0o640});
+  const [, , gid] = execFileSync('getent', ['group', group], {encoding:'utf8'})
+    .trim().split(':');
+  execFileSync('sudo', ['-n','chown','-R',`${process.getuid()}:${Number(gid)}`,nginxDir]);
+  execFileSync('sudo', ['-n','chmod','2770',nginxDir]);
+  const nginx = spawn('sudo', [
+    '-n','-u',group,nginxBin,'-e','stderr','-p',`${nginxDir}/`,
+    '-c','preview.conf','-g','daemon off;'
+  ], {stdio:['ignore','pipe','pipe']});
+  let nginxOutput = '';
+  for (const stream of [nginx.stdout, nginx.stderr]) {
+    stream.setEncoding('utf8').on('data', chunk => { nginxOutput += chunk; });
+  }
+  try {
+    const end = Date.now() + 5000;
+    while (Date.now() < end && nginx.exitCode === null && nginx.signalCode === null) {
+      try {
+        if (lstatSync(previewSocket).isSocket()) break;
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.ok(existsSync(previewSocket), `private Nginx did not start: ${nginxOutput}`);
+    const response = await new Promise((resolve, reject) => {
+      const req = request({
+        socketPath:previewSocket, path:'/.well-known/poppy.json',
+        headers:{Host:'dev.tankei.yunobase.com'}, agent:false, timeout:4000
+      }, res => {
+        let raw = '';
+        res.setEncoding('utf8').on('data', chunk => { raw += chunk; });
+        res.on('end', () => resolve({status:res.statusCode, body:JSON.parse(raw)}));
+      });
+      req.on('timeout', () => req.destroy(new Error('Nginx preview timeout')));
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.body.organization.domain, 'dev.tankei.yunobase.com');
+    const session = await agent.sign(id());
+    const signed = await new Promise((resolve, reject) => {
+      const req = request({
+        socketPath:previewSocket, path:operation,
+        headers:{
+          Host:'dev.tankei.yunobase.com',
+          'Poppy-Version':'1.0',
+          'Poppy-Session':session
+        },
+        agent:false, timeout:4000
+      }, res => {
+        let raw = '';
+        res.setEncoding('utf8').on('data', chunk => { raw += chunk; });
+        res.on('end', () => resolve({status:res.statusCode, body:JSON.parse(raw)}));
+      });
+      req.on('timeout', () => req.destroy(new Error('Nginx Poppy preview timeout')));
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(signed.status, 200, JSON.stringify(signed.body));
+    assert.deepEqual(Object.keys(signed.body).sort(), ['request_marker','session_marker']);
+  } finally {
+    if (nginx.exitCode === null && nginx.signalCode === null) {
+      try {
+        execFileSync('sudo', [
+          '-n','-u',group,nginxBin,'-s','quit','-p',`${nginxDir}/`,'-c','preview.conf'
+        ], {timeout:3000});
+      } catch {
+        nginx.kill('SIGTERM');
+      }
+      await Promise.race([
+        once(nginx, 'close'),
+        new Promise(resolve => setTimeout(resolve, 3000))
+      ]);
+    }
+  }
 });

@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
+import {chmodSync, lstatSync, readFileSync, unlinkSync} from 'node:fs';
 import {createSocketTrial, MUSE_AGENT, museRoots} from './probe.mjs';
 
 function fail() {
@@ -17,11 +17,31 @@ if (!origin || !socketPath || extra.length) {
     const snapshot = JSON.parse(input.toString('utf8'));
     const {keys} = await museRoots(snapshot);
     if (snapshot.client_id !== MUSE_AGENT) throw new Error('invalid snapshot');
-    let deadline;
+    let deadline, socketIdentity, stopping = false;
     const server = createServer();
-    const stop = () => {
+    const cleanupSocket = () => {
+      if (process.platform === 'win32' || !socketIdentity) return;
+      try {
+        const current = lstatSync(socketPath);
+        if (current.isSocket() && current.uid === socketIdentity.uid &&
+            current.dev === socketIdentity.dev && current.ino === socketIdentity.ino) {
+          unlinkSync(socketPath);
+        }
+      } catch (error) {
+        if (error.code !== 'ENOENT') process.stderr.write('socket cleanup failed\n');
+      }
+      socketIdentity = undefined;
+    };
+    const stop = reason => {
+      if (stopping) return;
+      stopping = true;
       clearTimeout(deadline);
-      if (server.listening) server.close();
+      const finish = () => {
+        cleanupSocket();
+        process.stdout.write(`trial stopped: ${reason}\n`);
+      };
+      if (server.listening) server.close(finish);
+      else finish();
     };
     server.on('request', createSocketTrial({
       origin,
@@ -32,10 +52,29 @@ if (!origin || !socketPath || extra.length) {
       stop
     }));
     server.on('error', () => {
-      stop();
+      stop('server_error');
       fail();
     });
-    deadline = setTimeout(stop, 30 * 60 * 1000);
+    server.once('listening', () => {
+      try {
+        if (process.platform !== 'win32') {
+          const socket = lstatSync(socketPath);
+          if (!socket.isSocket() || socket.uid !== process.getuid()) throw new Error('invalid socket');
+          socketIdentity = {uid:socket.uid, dev:socket.dev, ino:socket.ino};
+          chmodSync(socketPath, 0o660);
+          if ((lstatSync(socketPath).mode & 0o777) !== 0o660) throw new Error('invalid socket mode');
+        }
+        process.stdout.write('trial ready\n');
+      } catch {
+        fail();
+        stop('startup_failed');
+      }
+    });
+    process.once('SIGINT', () => stop('sigint'));
+    process.once('SIGTERM', () => stop('sigterm'));
+    process.once('exit', cleanupSocket);
+    if (process.platform !== 'win32') process.umask(0o077);
+    deadline = setTimeout(() => stop('expired'), 30 * 60 * 1000);
     deadline.unref();
     server.listen(socketPath);
   } catch {
