@@ -9,7 +9,7 @@
 | 新协作者 | [快速开始](development/quickstart.md) | [贡献与交接](../CONTRIBUTING.md)、[行为准则](../CODE_OF_CONDUCT.md)、[安全报告](../SECURITY.md) |
 | 判断某项能力何时做 | [范围、资源与风险](development/scope.md) | [工程地图及术语](architecture/map.md)、[本地验证次序](decisions/0001-local-first.md)、[Muse 云端接入](decisions/0002-muse-cloud.md) |
 | 设计 / 客户端 | [设计语义和状态样例](design/README.md) · [跨端主题功能卡](features/theme/README.md) | [首块实施计划](plans/2026-12-22-design-baseline.md) · [A-01 验收记录](quality/a-01-theme.md) |
-| 设备状态 | [只读摘要功能卡](features/device-status/README.md) · [Web 体验页](../apps/web/alpha/status.html) | [A-02 离线自测与文字提示确认](quality/a-02-status.md) · [A-11 配对与上报计划](plans/2026-12-23-n8p-pairing.md) · [真机复验条件](work/integration.md#int-10) |
+| 设备状态 | [只读摘要功能卡](features/device-status/README.md) · [Web 体验页](../apps/web/alpha/status.html) | [A-02 离线自测与文字提示确认](quality/a-02-status.md) · [A-11 配对与上报计划](plans/2026-12-23-n8p-pairing.md) · [申请记录与验证](quality/a-11-pairing.md) · [真机复验条件](work/integration.md#int-10) |
 | 品牌与动效 | [TK 母版与各端素材](../assets/brand/README.md) | [自动明暗标](../assets/brand/03-web/tankei-web-auto-theme.svg)、[动效 V2](../assets/brand/06-motion-v2/tankei-motion-v2-preview.html) |
 | 连接器 / 核心服务 | [核心工程与隔离测试库](features/core/README.md) · [任务接收](features/task-receipt/README.md) | [A-03 实施计划](plans/2026-12-23-core.md) · [实测](quality/a-03-core.md) · [运行手册](../services/core/README.md) · [接口与数据样例](../contracts/README.md) |
 | 任务链 | [A-04 至 A-09 实施顺序](plans/2026-12-23-task-chain.md) · [权限](features/permissions/README.md) · [预算](features/budget/README.md) | [受理](quality/a-04-receipt.md) · [重启](quality/a-05-recovery.md) · [会话隔离](quality/a-06-permissions.md) · [预算占用](quality/a-07-budget.md) · [本地执行](quality/a-08-execution.md) · [原会话取回](quality/a-09-muse.md) |
