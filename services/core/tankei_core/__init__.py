@@ -4,5 +4,6 @@ MODULE_VERSIONS = {
     "recovery": "v0.1.0.0-alpha005.1.1223",
     "permissions": "v0.1.0.0-alpha006.1.1223",
     "budget": "v0.1.0.0-alpha007.1.1223",
+    "execution": "v0.1.0.0-alpha008.1.1223",
 }
-VERSION = MODULE_VERSIONS["budget"]
+VERSION = MODULE_VERSIONS["execution"]

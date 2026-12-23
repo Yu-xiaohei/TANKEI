@@ -1,6 +1,6 @@
 # TANKEI · 开发自测
 
-2026-12-23 · 已通过 9/38 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
+2026-12-23 · 已通过 10/38 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
 
 按端和环境分别记录。B、C 先做可行性与冲突小测，不能代替完整实现后的测试。
 
@@ -17,7 +17,7 @@
 | <a id="self-07"></a>SELF-07 | [A-05](index.html#A-05) | **恢复状态机**：注入中断与重复确认，未确认可补取，未知结果不重试动作 | 核心服务 | 单元测试 | [A-04](index.html#A-04)、[DEV-05](development.md#dev-05) | [已通过 · v0.1.0.0-alpha005.1.1223](../quality/a-05-recovery.md) |
 | <a id="self-08"></a>SELF-08 | [A-06](index.html#A-06) | **身份和权限反例**：错误来源、跨会话、冻结、撤权与迟到确认均拒绝 | 权限治理 | 单元测试 | [A-04](index.html#A-04)、[DEV-06](development.md#dev-06) | [已通过 · v0.1.0.0-alpha006.1.1223](../quality/a-06-permissions.md) |
 | <a id="self-09"></a>SELF-09 | [A-07](index.html#A-07) | **额度边界**：覆盖余额恰好、超额、跨月回执与重复扣账，不触发付费 | 权限治理 | 单元测试 | [A-04](index.html#A-04)、[DEV-07](development.md#dev-07) | [已通过 · v0.1.0.0-alpha007.1.1223](../quality/a-07-budget.md) |
-| <a id="self-10"></a>SELF-10 | [A-08](index.html#A-08) | **执行互斥**：重复调度只执行一次；停止后不调用工具，工具可用时不申请手机 | 任务执行 | 单元测试 | [A-05](index.html#A-05)、[A-06](index.html#A-06)、[A-07](index.html#A-07)、[DEV-08](development.md#dev-08) | 待前置 |
+| <a id="self-10"></a>SELF-10 | [A-08](index.html#A-08) | **执行互斥**：重复调度只执行一次；停止后不调用工具，工具可用时不申请手机 | 任务执行 | 单元测试 | [A-05](index.html#A-05)、[A-06](index.html#A-06)、[A-07](index.html#A-07)、[DEV-08](development.md#dev-08) | [已通过 · v0.1.0.0-alpha008.1.1223](../quality/a-08-execution.md) |
 | <a id="self-11"></a>SELF-11 | [A-09](index.html#A-09) | **连接器消息映射**：合成两条会话，错误映射和重复回执不转投 | 连接适配 | 模拟输入 | [A-08](index.html#A-08)、[DEV-09](development.md#dev-09) | 待前置 |
 | <a id="self-12"></a>SELF-12 | [A-10](index.html#A-10) | **重连去重**：模拟离线、乱序和确认丢失；不将手动查询标成主动送达 | 连接适配 | 模拟输入 | [A-09](index.html#A-09)、[DEV-10](development.md#dev-10) | 待前置 |
 | <a id="self-13"></a>SELF-13 | [A-11](index.html#A-11) | **配对前安全检查**：未确认、过期、重复配对失败；撤销与急停入口可用后才接真机 | 被控端 | 模拟输入 | [A-06](index.html#A-06)、[DEV-11](development.md#dev-11) | 待前置 |

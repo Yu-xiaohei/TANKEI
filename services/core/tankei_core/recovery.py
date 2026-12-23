@@ -15,6 +15,7 @@ def transition(state, operation):
         ("accepted", "start"): "running",
         ("accepted", "change"): "accepted",
         ("running", "finish"): "completed",
+        ("running", "uncertain"): "unknown",
     }.get((state, operation))
 
 
@@ -81,6 +82,22 @@ def finish(config, headers, task_id, revision, result):
     if not isinstance(result, str) or not result.strip() or "\0" in result or len(result.encode()) > MAX_BYTES:
         return False
     return _advance(config, headers, task_id, revision, "finish", "result", result)
+
+
+def uncertain(config, headers, task_id, revision):
+    if type(revision) is not int:
+        return False
+    with transaction(config) as conn:
+        task = _lock(conn, identify(conn, headers), task_id)
+        if not task or task[0] != revision:
+            return False
+        state = transition(task[1], "uncertain")
+        if not state:
+            return False
+        conn.execute("UPDATE tankei.tasks SET state=%s, reconcile=true WHERE task_id=%s",
+                     (state, _uuid(task_id)))
+        _record(conn, _uuid(task_id), revision, state)
+        return True
 
 
 def current(config, headers, task_id):
