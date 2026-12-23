@@ -4,7 +4,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：A-09 已选[无蓝牙云端接入](docs/decisions/0002-muse-cloud.md)，[本机 HTTPS 实验](docs/quality/a-09-muse.md#方案-c-隔离验证)通过。** 真实 Muse 会话绑定和远端业务入口未验证。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
+**当前：A-09 采用[无蓝牙云端方案](docs/decisions/0002-muse-cloud.md)，[Muse 读取公开页](docs/quality/a-09-muse.md#muse-云端只读验证)和本机 HTTPS 隔离实验通过。** 原会话绑定和远端业务入口仍待验证。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 
 | 我要做什么 | 入口 |
 |---|---|
