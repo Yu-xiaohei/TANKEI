@@ -2,7 +2,7 @@
 
 2026-12-23 · A-09 / 连接适配 / Codex Desktop / GPT-5。本人选择方案 C：优先验证云端直连，暂停蓝牙设备路线。这里的 C 是接入方案选项，不是启动产品开发的 C 阶段。沿用 [ADR-0001](0001-local-first.md) 的部署和验收条件。尚未批准部署业务或启用后台任务。
 
-**状态更新：** Poppy A/B/B/A 试点结果为共享会话标记，不能用于聊天隔离。当前转核官方 Gadget Link 的同步调用回传；本页后续复核尚未通过真实会话，也没有批准设备配对或远端部署。
+**2026-12-24 状态：** Poppy 真实只读请求 4/4 成功，但 A、B 两个聊天共用会话标记。官方 Gadget Link 离线验证了调用配对，未提供跨轮聊天身份。保留无蓝牙的方案 C，不重启配对；真实任务往返 0/2。
 
 ## 目标链路
 
@@ -26,13 +26,13 @@ flowchart LR
 
 ## Poppy 优先验证
 
-2026-12-23 · 本人同意优先推进 Muse，A-11 独立并行。下一步采用 [Muse 官方介绍](https://muse.ai/blog/poppy-personal-agent-protocol)的 Poppy，先测试不登录业务账号的只读 OpenAPI。它与普通自定义连接器是不同路径。[官方身份文档](https://muse.ai/poppy/agent.json)声明支持 1.0，已完成[定版验证工具互操作](../quality/a-09-poppy.md)。真实试点未部署。
+2026-12-23 · 本人同意优先推进 Muse，采用 [Muse 官方介绍](https://muse.ai/blog/poppy-personal-agent-protocol)的 Poppy，先测试不登录业务账号的只读 OpenAPI。它与普通自定义连接器是不同路径。[官方身份文档](https://muse.ai/poppy/agent.json)声明支持 1.0，已完成[定版验证工具互操作](../quality/a-09-poppy.md)。一次性试点已结束，未部署业务。
 
 [Poppy 1.0](https://personalagentprotocol.org/docs/1.0/spec) 第 5.2、5.3 节允许验证代理签名及请求上下文。`sid` 是代理与服务交互时的会话，`jti` 标记一份签名请求，都没有被定义为原生聊天号或稳定委托号。第 8.2 节允许身份条件相同的另一 Session 续接服务对话。第 8.3 节的请求幂等、第 8.5 至 8.6 节的事件读取和流式响应均不是原聊天收件凭据。即使观察到两组稳定标记，也不能直接接入 `Conversation.accept_once`。
 
 后续一次性只读试点已按 A、B、B、A 完成：四次 `request_marker` 不同，四次 `session_marker` 相同，结果为 `shared`。观察到的 Poppy 会话身份未按这两个 Muse 聊天分开；试点入口随后自动关闭。此结果不提供聊天级授权依据，Poppy 当前不能解除 A-09 阻塞。
 
-**选择依据。** 先验证官方协议能否在两个现有聊天各自发起签名请求，不为此安装第三方桥。若出现共用或更换协议会话，停止把它作为原聊天路由的候选；若两组稳定分开，再核实宿主的聊天绑定与收件保证。原验收条件和私人结果去向不因同意并行而改变。
+**判定。** 本次已观察到共用的协议会话，停止将此标记作为原聊天路由候选。保留签名校验作为出站请求验证，不用它决定私人结果的去向。
 
 ## 会话边界与备选
 
@@ -54,15 +54,15 @@ flowchart LR
 | [znc15/MuseConnect](https://github.com/znc15/MuseConnect/blob/08a3c0059ffe42852f06cde99682f830b42c1445/src/muse_connect/core/push.py#L228-L306) · MIT | 外部 IM 订阅和通知 | 外部渠道不是 Muse 原聊天 |
 | [99apps-id/muse-relay-mcp](https://github.com/99apps-id/muse-relay-mcp/blob/0f3328db6ac24fd71fb0843f7d24f763e112eacf/server.js#L95-L166) · Apache-2.0 | 外部提交、轮询与按票号取回 | 票号不能证明原聊天身份 |
 | [Code-Hex/MuseKnock](https://github.com/Code-Hex/MuseKnock/blob/bd3e36081aa1ff5372550ea0bdf223e829e7b730/README.zh-CN.md#L79) · 许可未核明 | 区分已发送、未知和未发送 | 无蓝牙路径使用非公开认证，发送状态不能代替聊天收件 |
-| [niclydon/muse-mcp](https://github.com/niclydon/muse-mcp) · Apache-2.0 | 基于官方 Gadget Link，向显式指定的侧聊发送并订阅 | 依赖 Linux Gadget 配对；当前 README 列出 39 个工具，并说明 per-caller 目标约束依靠目录约定和审计，不是代码强制；目标 ID 不等于可信来源聊天 ID |
+| [niclydon/muse-mcp](https://github.com/niclydon/muse-mcp) · Apache-2.0 | 基于官方 Gadget Link，向显式指定的侧聊发送并订阅 | 依赖 Linux Gadget 配对；目标 ID 不等于可信来源聊天 ID |
 | [nikships/muse-cli](https://github.com/nikships/muse-cli/blob/5722a55f5bf6a91474429496648dc7b6d883a93e/src/muse_cli/chat.py#L96-L166) · MIT | 客户端收发行为参考 | 未提供本方案所需的可信调用来源 |
 | [jsonpang/muse-mcp](https://github.com/jsonpang/muse-mcp/blob/965cc2f197543a8762d3d7067038da6de962730a/muse_mcp/client.py#L221-L237) · MIT | MCP 封装参考 | 与上一项共用客户端逻辑，不能算独立通道 |
 
 ## 后续复核 · 官方 Gadget Link
 
-2026-12-23 · Poppy A/B/B/A 只读试点的 `session_marker` 共用，已排除该标记作为聊天隔离依据。继续检查官方 [Meta Gadget SDK](https://github.com/meta/muse-gadget-sdk/tree/main/linux)：同步 `link.invoke` / `link.result` 依调用 ID 配对，当前协议载荷没有来源聊天 ID。若调用仍在等待中，Muse 有望将工具结果归回发起调用的轮次；这是待真实验证的结构推断，不是异步回投能力，也不是阅读回执。SDK 不把调用 ID 交给命令处理器，Core 仍须自行设计稳定幂等键。A、B 两聊天各一次唯一无敏感标记的同步命令实测，是下一条验收路径。
+2026-12-24 · [固定版官方 SDK 内存对照](../quality/a-09-muse.md#gadget-link-同步回传复核)确认：相同输入的两次命令反序完成时，`link.result` 仍与各自 `link.invoke` 正确配对。但处理器只收到命令、参数和超时，既拿不到 SDK 的调用 ID，也没有原聊天与原消息的可信映射。未测试真实聊天展示，不是回执。
 
-异步发送可指定侧聊 `session_id`，但 Gadget 不会因此自动知道调用来自哪个侧聊。Windows 配对也不宜继续盲试：上游报告了设备名广播差异以及 Android 14+ 超过 Windows GATT 写入限制的问题。候选配对方式为受支持的 Linux/BlueZ + BLE；USB BLE 直通 WSL 或其他 Linux 主机可先评估。将本机配对状态复制到远端服务器没有完成实测，因此不当作已确认的部署方式。`muse-mcp` 只作 API 参考，不安装宽权限工具集。
+显式目标 `session_id` 不能证明命令是哪个聊天发起的。设备 SDK 不纳入方案 C 的前置条件。继续按云端宿主能否将同一委托的提交与后续查询绑定到原聊天来筛选，不迁移配对资料，不启用第三方桥。
 
 ## 分步验证
 
@@ -71,7 +71,7 @@ flowchart LR
 | 现有公开页 | [云端只读验证通过](../quality/a-09-muse.md#muse-云端只读验证)，本人转交的回报和当时的发布包一致 | 仅证明本次公开 HTTPS 读取；不是连接器授权、写入、原会话隔离或推送 |
 | 本机隔离实验 | 两个临时授权各对应一份虚构样例，先提交再反序查询，拒绝客户端选目标、重放副作用及过期授权 | 临时授权由测试夹具隔离，不表示平台会为两个聊天隔离授权。本机 HTTPS 不是已部署服务 |
 | 共享连接实验 | [本机验证](../quality/a-09-muse.md#共享连接实验)只允许返回本次临时核对号，拒绝提交及查回 | 不证明同一连接下的聊天彼此隔离，不是产品任务或真实 Muse 调用 |
-| Poppy 独立实验 | [本机签名请求与连续性检查](../quality/a-09-poppy.md)；真实试点须先过准入并另获授权 | 测试代理不是 Muse，协议会话不是原聊天，回传标记不是收件回执 |
+| Poppy 独立实验 | [本机签名请求与连续性检查](../quality/a-09-poppy.md)；一次性真实签名读取 4/4，A/B/B/A 协议会话标记共用，试点已关闭 | 协议会话不是原聊天，回传标记不是收件回执 |
 | 真实接入前 | 须有可核查的原会话绑定和稳定委托标识，且其他聊天不能使用同一授权取件。当前普通连接器不能提供此保证。授权、隔离环境、恢复与回退条件齐备后另行试点 | 未解决时不向共享连接器开放私人任务、历史查询、确认、审批或手机控制。不将同轮公开样例改写成 B01 通过 |
 | A-09 / B01 | 两个已获准的聊天各提交一次无敏感委托，再按相反顺序各查一次。核对唯一结果、实际展示、延迟、用量和费用；提交不明先查，不盲重发 | 不代表用户已读、无人值守或 A-10 通过 |
 | A-10 / B02 | 前置通过且另获授权后，评估原聊天内的定时检查或钩子。无新事件不调用模型，命中才走受权取件。分测断线恢复与无人发问时原聊天实际收到结果 | 轮询不是服务器实时推送。无凭据脚本不得携带密钥或查询私有队列，无法安全取信号时不启用 |

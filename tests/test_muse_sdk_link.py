@@ -1,11 +1,12 @@
 """A-09 opt-in interoperability checks with Meta's real Link client and in-memory VM.
 
 Run with the fixed SDK's linux/src and linux/tests on PYTHONPATH. No network,
-pairing, user configuration, command registration, task execution or chat history.
+pairing, user configuration, real device commands, tasks or chat history.
 """
 
 import asyncio
 import json
+import threading
 import unittest
 from contextlib import aclosing
 
@@ -149,3 +150,48 @@ class LinkContract(unittest.IsolatedAsyncioTestCase):
             reply, = turn.replies.values()
             self.assertTrue(reply.bound and reply.done)
             self.assertEqual(reply.text, f"OK {side}")
+
+
+class LinkInvocationContract(unittest.IsolatedAsyncioTestCase):
+    async def test_reversed_results_keep_call_ids_but_handler_has_no_origin(self):
+        loop = asyncio.get_running_loop()
+        first_started = asyncio.Event()
+        release_first = threading.Event()
+        calls = []
+
+        def observe(command, params, timeout_ms):
+            # Hold the first callback until the VM has received the second result.
+            calls.append((command, params, timeout_ms))
+            ordinal = len(calls)
+            if ordinal == 1:
+                loop.call_soon_threadsafe(first_started.set)
+                if not release_first.wait(8):
+                    raise TimeoutError("first callback was not released")
+            return {"ok": True, "payload": {"ordinal": ordinal}}
+
+        link, vm = make_session(observe, [])
+        stop = asyncio.Event()
+        client = asyncio.create_task(link.run(stop))
+        try:
+            async with asyncio.timeout(7):
+                await vm.handshake()
+                await vm.accept_control_stream()
+                registration = await vm.next_message()
+                self.assertEqual(registration["method"], "link.register")
+                await vm.send_message({"type": "res", "id": registration["id"], "ok": True})
+                await link.registered.wait()
+                request = {"method": "link.invoke", "command": "tankei.sample",
+                           "params": {"sample": "public"}, "timeout_ms": 10000}
+                await vm.send_message({**request, "id": "call-1"})
+                await first_started.wait()
+                await vm.send_message({**request, "id": "call-2"})
+                for ordinal in (2, 1):
+                    result = await vm.next_message()
+                    self.assertEqual(result, {"method": "link.result", "id": f"call-{ordinal}",
+                                              "ok": True, "payload": {"ordinal": ordinal}})
+                    release_first.set()
+                self.assertEqual(calls, [("tankei.sample", {"sample": "public"}, 10000)] * 2)
+        finally:
+            release_first.set()
+            stop.set()
+            await asyncio.wait_for(client, 5)

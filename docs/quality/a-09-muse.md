@@ -2,7 +2,7 @@
 
 2026-12-23 · 连接适配 / Codex Desktop / GPT-5 · `009` · `v0.1.0.0-alpha009.2.1223` · 工作分支 `codex/a-03-core`。
 
-**当前：Poppy 试点未证明聊天隔离；转核官方 Gadget Link 的同步工具回传。** Link 命令可能借平台调用 ID 将同步结果送回发起调用的当前轮，不必让外部服务猜聊天 ID；这是协议结构推断，尚未做真实 A/B 会话验证。它不解决工具调用结束后的异步主动回投。未配对、未接入 Core、未部署或发起真实任务；Windows 蓝牙发现不再重扫。
+**当前：方案 C 的真实云端只读请求 4/4 成功，真实任务往返 0/2。** [Poppy 试点](a-09-poppy.md)中，A、B、B、A 每次都拿到独立请求标记，但四次共用协议会话标记，无法据此识别原聊天。试点入口已关闭。[官方 SDK 离线实验](#gadget-link-同步回传复核)验证了调用配对，不提供跨轮身份。仍按[无蓝牙方案](../decisions/0002-muse-cloud.md)核查云端来源，暂不开放私人取件。
 
 ## Muse 云端只读验证
 
@@ -81,20 +81,20 @@
 | 路径 | 能确认什么 | 对 TANKEI 的限制 |
 |---|---|---|
 | 自定义 API / MCP 连接器 | Muse 主动出站，同一轮工具结果可供原聊天回复。凭据代理只证明连接获准 | 没有可供 Core 验真的会话、消息声明。手填标识、共享密钥都不证明归属；无平台事件去重、异步回投或用户收件保证 |
-| [Meta Gadget SDK](https://github.com/meta/muse-gadget-sdk/tree/main/linux) | 官方设备通道。[LinkSession](https://github.com/meta/muse-gadget-sdk/blob/main/linux/src/musegadget/link_client.py) 支持 `send_chat` 和按显式 `session_id` 订阅；命令调用以 Link 调用 ID 关联请求和结果 | `link.invoke` 不含来源聊天 ID。同步结果有望由 Muse 放回发起该工具调用的轮次，但目前只是协议结构推断。`send_chat` 是设备发起的用户消息，不是助理身份消息；异步侧聊发送仍需已知目标 ID，不能等同用户已读 |
+| [Meta Gadget SDK](https://github.com/meta/muse-gadget-sdk/tree/dfff3ea5e2b97b493b0b6495cb290dd2221662ed/linux) | 官方设备通道。[LinkSession](https://github.com/meta/muse-gadget-sdk/blob/dfff3ea5e2b97b493b0b6495cb290dd2221662ed/linux/src/musegadget/link_client.py) 支持 `send_chat` 和按显式 `session_id` 订阅；命令调用以 Link 调用 ID 关联请求和结果 | 离线验证结果与调用 ID 配对；未验证客户端展示，命令处理器拿不到可信聊天身份。`send_chat` 是设备发起的用户消息，不是助理身份消息；异步侧聊发送仍需已知目标 ID，不能等同用户已读 |
 | 第三方 CLI / MCP | [muse-mcp](https://github.com/jsonpang/muse-mcp) 复用 [muse-cli](https://github.com/nikships/muse-cli) 的连接逻辑 | 不是两个独立通道。未证明最小权限、可信消息归属及助理交付，不接入个人登录态，不采集历史 |
 
 ## Gadget Link 同步回传复核
 
-2026-12-23 · A-09 方案复核 / 连接适配 / Codex Desktop / GPT-5。对照官方 SDK 当前 Linux 文档与源码，以及 Apache-2.0 的 [niclydon/muse-mcp](https://github.com/niclydon/muse-mcp)。没有安装、配对、使用令牌或改动代码。
+2026-12-24 · A-09 / SELF-11 · 连接适配 / Codex Desktop / GPT-5。使用下述固定版本的官方 Linux SDK 和内存模拟端复核。此项是离线对照，不是方案 C 的设备要求。
 
-官方 Link 命令通过 `link.invoke` 发起，SDK 内部用同一调用 ID 发送 `link.result`；调用载荷没有来源 `session_id`，命令处理器也拿不到该调用 ID。**推断：** 如果 TANKEI 请求在 Link 命令调用仍等待时同步完成，Muse 可按当前工具调用关联结果，不要求 Core 识别聊天 ID。这与 Poppy 的代理会话标记是两种不同机制；仍须在 A、B 两个空白侧聊各发无敏感唯一标记，实测结果是否只出现在各自调用轮次。平台调用 ID 目前不能直接作为 Core 的持久幂等键。该推断不覆盖超时后完成、主动提醒、跨轮推送或用户已读。
+两次 `link.invoke` 仅调用 ID 不同，命令、参数和超时相同。测试先挂起第一个处理器，等第二个结果到达后再释放。两个 `link.result` 按 2、1 返回，各自的调用 ID 与返回值配对正确。处理器两次均只收到相同的三项输入，不含调用 ID 或平台认证的聊天、消息标识。调用配对发生在 SDK 内部，不能作为 Core 的跨轮授权或委托去重依据。
 
-官方 `send_chat` 和侧聊订阅支持显式目标 ID，可作为后续异步路线，但不自动注入调用者聊天身份。`muse-mcp` 证明社区封装可复用官方 SDK；当前项目暴露较宽工具集，其 README 将 per-caller 目标限制描述为目录约定和审计，而非代码强制授权。因此不直接安装整套服务；优先评估仅开放任务提交与状态返回的最小 Gadget 命令。
+`send_chat` 与订阅需要已知目标；目标不证明来源。测试未连接 Muse 客户端，不能据此声称某个原聊天实际收到了结果。第三方封装见[备选比较](../decisions/0002-muse-cloud.md#会话边界与备选)。
 
-**配对阻塞。** 首次配对仍需 Linux/BlueZ 环境及 BLE 外设。上游 Windows 发现问题记录了 Windows GATT 广播名称差异；另有 Android 14+ 协商 MTU 后写入超过 Windows 512 字节上限的兼容报告。当前 `scripts/muse-ble` 的名称预检失败，不能靠重复扫描解决；本轮不改 Windows 系统名、不重启、不运行会改系统 BlueZ 配置的安装器。可评估 USB BLE 设备直通 WSL 或其他 Linux 配对主机，但本地配对状态迁移到远端服务器尚无实测或官方保证，不能先承诺远端直连已成立。
+**对方案 C 的结论。** 下一步需要云端宿主提供可验证、不可跨聊复用的原会话绑定。仅换传输方式不能弥补这一项。设备配对继续暂停，不迁移配对状态，不重复扫码或蓝牙发现。
 
-下一步只在有受支持的 Linux/BlueZ 配对环境后进行一次受限实测：先验证同步 Link 命令的 A/B 原会话回传，再评估配对状态能否安全迁移到远端 Linux 服务。没有这两项证据前，不创建云端业务入口，不启用后台轮询，不将 B01 记为通过。
+2026-12-24 复测：本地 SDK 源文件及官方内存夹具共 54 个文件与固定提交的源码包一致。Ubuntu / WSL 2 下 TANKEI 互操作 5 项、上游相关 13 项通过，其他 90 项未选。未注册真实设备、执行系统命令或产生云端任务。
 
 ### 配对前检查
 
@@ -113,12 +113,13 @@
 | Ubuntu / WSL 2，Python 3.14.4 | 原版 `LinkSession` 加载成功。官方收发专项 12 项通过，TANKEI 互操作 4 项通过 | 真 SDK、进程内模拟服务端，未连接 Muse 智能体。不是 16 次真实会话 |
 | Ubuntu 配对环境 | SDK `check_network` 为 `OK`（仅 TCP），`check_bluetooth` 为 `WARN`；无 `bluetoothctl`、无已注册的 BlueZ 服务、可见控制器 0 个 | 首次配对受阻，不能把 Windows 能用蓝牙视作子系统已接入，也不能把 TCP 可达视为已登录 |
 
-[互操作测试](../../tests/test_muse_sdk_link.py)通过官方自带的内存测试端创建 `LinkSession`，关闭设备命令注册。前三项实际调用 TANKEI `probe_side_chats`，第四项只验证官方收发与回复解析。测试不使用账号或历史记录。
+[互操作测试](../../tests/test_muse_sdk_link.py)通过官方自带的内存测试端创建 `LinkSession`，前四项关闭设备命令注册。前三项实际调用 TANKEI `probe_side_chats`，第四项只验证官方收发与回复解析。第五项只在内存模拟端注册，回调仅返回样例序号。测试不使用账号或历史记录。
 
 1. 两条订阅按相反顺序返回局部同号的用户消息，A 的重复计数为 1，B 为 0。两边各计一条唯一消息。
 2. 第二个会话不存在时停止，不改投主聊、不发送消息。
 3. A 订阅出现 B 的标识时拒绝，另一条流关闭。
 4. 两条模拟设备消息分别收到关联回复。一条回复先于发送应答，另一条晚于应答；其他任务的回复不纳入结果，发送应答本身不产生助理回复。此项不能证明真实唤醒或人工已读。
+5. 同参数的并发调用按相反顺序完成，核对响应 ID、样例序号和处理器实参，见[同步回传复核](#gadget-link-同步回传复核)。
 
 ### 复现互操作
 
@@ -128,7 +129,7 @@
 export PYTHONPATH="$SDK/linux/src:$SDK/linux/tests:services/core"
 export PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
 python3 -B -m pytest -q -p no:cacheprovider --noconftest tests/test_muse_sdk_link.py
-python3 -B -m pytest -q -p no:cacheprovider --noconftest "$SDK/linux/tests/test_link_client.py" -k 'side_chat or send_chat_posts or acknowledgement or chat_events or oversized_chat_event or subscription_ready'
+python3 -B -m pytest -q -p no:cacheprovider --noconftest "$SDK/linux/tests/test_link_client.py" -k 'register_invoke_result_and_unpair or side_chat or send_chat_posts or acknowledgement or chat_events or oversized_chat_event or subscription_ready'
 python3 -B -m pytest -q -p no:cacheprovider --noconftest "$SDK/linux/tests/test_muse_turn.py"
 ```
 
@@ -190,7 +191,7 @@ uv lock --check --offline
 
 两个测试会话已获准，真实任务往返 0/2。文档核查不算联测。Core 仅监听本机，尚未验证受保护的宿主接入、可信配对或原会话收件。`INT-07` 受阻，`B01` 待前置，本人未验收，不进入 `A-10`。
 
-1. [公开页只读检查](#muse-云端只读验证)、[共享连接实验](#共享连接实验)和 [Poppy 回环验证](a-09-poppy.md)已完成。真实 Poppy 只读试点另需授权，不是业务取件。现有普通连接器不满足原会话约束，不重复请求本人核查同类文档。
+1. [公开页只读检查](#muse-云端只读验证)、[共享连接实验](#共享连接实验)和 [Poppy 回环与真实只读试点](a-09-poppy.md)已完成。一次性试点已结束，不是业务取件。无需重复相同的四次调用。
 2. 原会话和消息标识有可核验绑定、隔离与撤销能力，且已过试点前检查并获部署批准后，才可试受保护的远端接口。每个会话计划一次无敏感委托、一次手动查询。外部付费 API 预算为零，不启用循环、主动提醒或生产工具。
 3. 两个原会话分别发起虚构样例 A、B，再反序查询。只留脱敏别名，逐条核对任务、结果事件、收件和原会话展示。记录提交到展示的实际耗时、人工等待和平台用量依据；账单不可核实时标未决，不写免费。
 4. 两边各收到自己的唯一结果且延迟与费用可核对才通过 `INT-07`。另行复核 `B01`，最后交本人分块确认。缺任一证据不升级状态。
