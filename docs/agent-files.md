@@ -51,6 +51,7 @@
 | `output/tankei-site/tankei-static-caa101544bfe15ee.tar.gz` | A-02 文字提示确认前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/tankei-static-8ce2f8d4d36c694b.tar.gz` | A-03 开工前的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
 | `output/tankei-site/tankei-static-b5008774a381c718.tar.gz` | A-03 开工状态的静态发布包副本，不纳入 Git | 按本机发布记录核对摘要 | 本次进度更新回退窗口内保留 |
+| `output/tankei-site/tankei-static-051668553469531f.tar.gz` | A-06、A-07 本人确认前的当前公开静态包回退副本，从保留的线上暂存包只读取回，不纳入 Git | 按[本机发布记录](architecture/02-北京服务器核查.md#开发站进度同步)核对清单和包摘要 | 当前进度更新回退窗口结束后复核保留或清理 |
 | `output/tankei-site/tankei-static-<清单摘要前16位>.tar.gz` | 从 A-04 起每次更新前核对并保留的静态包，不入 Git | 核对本机发布记录、清单和压缩包摘要 | 对应节点回退窗口内保留 |
 | `output/tankei-site/` | 本机静态交付包、文件校验清单和配置，不纳入 Git | `SHA256SUMS` 对照发布记录；仅允许发布清单中的页面和标志 | 当前发布留作复核；重新生成前保留需要回退的版本 |
 | `archive/checks/tmp_tagmap_mobile_20261220_004302.png` | 本机历史截图，原 `output/playwright/` 证据 | 本机查看 | 旧工具验收或替代证据确认前保留 |
