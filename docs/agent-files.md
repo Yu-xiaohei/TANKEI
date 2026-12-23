@@ -31,6 +31,7 @@
 | `tests/test_theme_palette.test.mjs` | 长期测试，明暗对比、中性灰阶、单强调色、标志母版路径、Alpha 斜幅及本机工具一致性 | `node --test tests/test_theme_palette.test.mjs` | 随设计规范保留 |
 | `tests/test_design_tokens.test.mjs` | 长期测试，A-01 非法输入、两端资源映射及生成物一致性 | `node --test tests/test_design_tokens.test.mjs` | 随跨端变量保留 |
 | `tests/test_device_summary.test.mjs` | 长期测试，A-02 七组只读状态、失效与延迟响应 | `node --test tests/test_device_summary.test.mjs` | 随设备状态组件保留 |
+| `tests/test_device_generation.test.mjs` | 长期回归，A-11 准备期核对同一设备 Web 刷新、错设备、重复响应和旧请求 | `node --test tests/test_device_generation.test.mjs` | 随 Web 摘要保留，不能替代上报连接代次测试 |
 | `tests/test_device_web.cjs` | 长期测试，A-02 离线 Web、布局、键盘与无障碍树 | 有 Playwright 和 Chrome 时执行 `node tests/test_device_web.cjs` | 随设备状态组件保留 |
 | `apps/controller/src/androidTest/java/com/yunobase/tankei/console/test_device_summary.java` | 长期测试，A-02 原生视图、切换、授权和回执 | 构建并运行[独立 instrumentation](../apps/controller/README.md) | 随设备状态组件保留 |
 | `packages/design/status.json`、`apps/web/alpha/status-data.js` | A-02 共享虚构样例与离线生成物 | `node scripts/prepare.mjs --write` 生成，主控使用源 JSON | 随两端 Alpha 验收入口保留 |
