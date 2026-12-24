@@ -31,6 +31,13 @@ class _Handler(BaseHTTPRequestHandler):
         if server.finished():
             return self.respond(410, {"error": "closed"})
         server.requests += 1
+        content_length = self.headers.get("Content-Length", "0")
+        try:
+            length = int(content_length)
+        except ValueError:
+            length = -1
+        if 0 <= length <= 8192:
+            self.rfile.read(length)
         if (self.command, self.path) not in (("POST", "/submit"), ("GET", "/result")):
             return self.respond(404, {"error": "not-found"})
         samples = self.headers.get_all("X-Tankei-Sample", [])
