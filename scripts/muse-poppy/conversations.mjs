@@ -1,7 +1,7 @@
-// SELF-11: disposable loopback Company Agent, not a public server or a Muse chat binding.
-import {randomBytes} from 'node:crypto';
+// SELF-11: the lab and the bounded socket trial never authenticate a native chat.
+import {createHash, randomBytes} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {sessionVerifier} from './probe.mjs';
+import {MAX_TRIAL_MS, MUSE_AGENT, sessionVerifier} from './probe.mjs';
 
 const endpoint = '/poppy/conversations';
 const route = /^\/poppy\/conversations\/([A-Za-z0-9_-]{1,256})\/(messages|events|close|handoff|handoff\/cancel)$/;
@@ -50,9 +50,16 @@ function append(conversation, event) {
 }
 
 function reply(conversation, request, text, state) {
+  if (conversation.closed || conversation.trial?.expired()) return;
   const data = {state};
   // Created only after completion, stable on reread. Never used for routing or access.
-  if (state === 'completed') data.verification = randomBytes(10).toString('hex');
+  if (state === 'completed') {
+    data.verification = randomBytes(10).toString('hex');
+    if (conversation.trial) {
+      text += `，核对码 ${data.verification}`;
+      conversation.trial.record(conversation, 'completed', data.verification);
+    }
+  }
   append(conversation, {type:'message', message:{id:id(), role:'company', author:{type:'agent'},
     as_of_request:request, text, data}});
 }
@@ -79,14 +86,26 @@ function snapshot(c, start) {
 }
 
 function readEvents(res, c, start, stream, wait) {
-  const frame = e => `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`;
+  const offered = e => {
+    const code = e.message?.role === 'company' && e.message.data?.verification;
+    if (code) c.trial?.record(c, 'offered', code);
+  };
+  const frame = e => {
+    offered(e);
+    return `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`;
+  };
+  const json = () => {
+    const data = snapshot(c, start);
+    data.events.forEach(offered);
+    send(res, 200, data);
+  };
   if (stream) {
     res.writeHead(200, {'Content-Type':'text/event-stream', 'Cache-Control':'no-store'});
     for (const event of c.events.slice(start)) res.write(frame(event));
     res.write('event: working\ndata: {"working":false}\n\n');
     if (c.closed) return res.end();
   } else if (start < c.events.length || !wait || c.closed) {
-    return send(res, 200, snapshot(c, start));
+    return json();
   }
   const dispose = () => {
     c.listeners.delete(notify);
@@ -95,13 +114,14 @@ function readEvents(res, c, start, stream, wait) {
   const finish = () => {
     dispose();
     if (stream) res.end();
-    else send(res, 200, snapshot(c, start));
+    else json();
   };
   const notify = event => {
     if (stream) res.write(frame(event));
     if (!stream || c.closed) finish();
   };
-  const timer = setTimeout(finish, stream ? 8000 : Math.min(wait, 5) * 1000);
+  const cap = c.trial ? 25 : 5;
+  const timer = setTimeout(finish, stream ? (c.trial ? 25000 : 8000) : Math.min(wait, cap) * 1000);
   c.listeners.add(notify);
   res.once('close', dispose);
 }
@@ -111,31 +131,99 @@ export function createConversations({origin, clientId, jwks, dispatch}) {
   if (hostname !== '127.0.0.1' || !port || origin !== `https://${host}` ||
       clientId !== `${origin}/test-agent/agent.json` || !jwks?.keys?.length ||
       typeof dispatch !== 'function') throw new Error('loopback test only');
+  return handler({origin, clientId, jwks, dispatch}, socket => socket.encrypted &&
+    socket.localAddress === hostname && socket.localPort === +port && socket.remoteAddress === hostname);
+}
+
+// Separate from the lab: no dispatch callback, credentials or Core integration.
+export function createConversationTrial({origin, clientId, jwks, socketPath, report, stop,
+  now = () => performance.now()}) {
+  const local = process.platform === 'win32' ? /^\\\\\.\\pipe\\tmp_tankei_[0-9A-Za-z_-]+$/ :
+    /^\.\/tmp_tankei_[0-9A-Za-z_-]+\.sock$/;
+  const test = origin === 'https://service.example.invalid' &&
+    [MUSE_AGENT, 'https://agent.example.invalid/test/agent.json'].includes(clientId) && local.test(socketPath);
+  const live = origin === 'https://dev.tankei.yunobase.com' && clientId === MUSE_AGENT &&
+    socketPath === '/run/tankei-muse-poppy/trial.sock' && process.platform === 'linux';
+  if ((!test && !live) || !jwks?.keys?.length || typeof report !== 'function' ||
+      typeof stop !== 'function') throw new Error('invalid conversation trial');
+  const started = now(), timers = new Set(), used = new Set();
+  let stopped = false, calls = 0, owner;
+  function close(reason) {
+    if (stopped) return;
+    stopped = true;
+    for (const timer of timers) clearTimeout(timer);
+    stop(reason);
+  }
+  const trial = {
+    close,
+    expired() {
+      const age = now() - started;
+      if (!Number.isFinite(age) || age < 0 || age >= MAX_TRIAL_MS) close('expired');
+      return stopped;
+    },
+    allow() { return ++calls <= 128; },
+    matches(value) { return !owner || value === owner; },
+    take(value, sample) {
+      if (used.has(sample) || !this.matches(value)) return false;
+      owner = value;
+      used.add(sample);
+      return true;
+    },
+    record(c, phase, code) {
+      const entry = {phase, sample:c.sample, elapsed_ms:Math.round(now() - started)};
+      if (code) entry.digest = createHash('sha256').update(code).digest('hex');
+      report(entry);
+    }
+  };
+  const dispatch = ({sample}) => new Promise(resolve => {
+    if (trial.expired()) return;
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      if (!trial.expired()) resolve(samples.get(sample));
+    }, sample === 'sample-a' ? 180000 : 120000);
+    timer.unref?.();
+    timers.add(timer);
+  });
+  return handler({origin, clientId, jwks, dispatch}, socket =>
+    typeof socket.server.address() === 'string' && socket.server.address() === socketPath, trial);
+}
+
+function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
+  const {host} = new URL(origin);
   const verify = sessionVerifier({origin, clientId, jwks});
   const conversations = new Map(), requests = new Map();
   const discovery = {protocol_version:'1.0', organization:{name:'TANKEI', domain:host},
     web:{disabled:true}, agent:{protocols:[{type:'poppy', endpoint:origin + endpoint,
-      description:'TANKEI test agent. Only sample-a and sample-b; no private data.'}]}};
+      description:'TANKEI test agent. Start one new conversation with exact text sample-a or sample-b. No private data. A later message carries the result and verification code.'}]}};
 
   return async (req, res) => {
-    const fail = (error = 'invalid_request', status = 400) => send(res, status, {error});
+    const fail = (error = 'invalid_request', status = 400) => {
+      send(res, status, {error});
+      trial?.close(error);
+    };
     const h = req.headersDistinct;
-    if (!req.socket.encrypted || req.socket.localAddress !== hostname || req.socket.localPort !== +port ||
-        req.socket.remoteAddress !== hostname || h.host?.length !== 1 || req.headers.host !== host) {
+    if (trial?.expired()) return fail('closed', 410);
+    if (trial && !trial.allow()) return fail('limit', 429);
+    if (!accepts(req.socket) || h.host?.length !== 1 || req.headers.host !== host) {
       return fail('denied', 403);
     }
     if (h.cookie || h.authorization || (req.method === 'GET' &&
         (h['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0))) return fail();
-    if (req.method === 'GET' && req.url === '/.well-known/poppy.json') return send(res, 200, discovery);
+    if (req.method === 'GET' && req.url === '/.well-known/poppy.json') {
+      trial?.record({}, 'discovery');
+      return send(res, 200, discovery);
+    }
     const pathname = req.url.split('?')[0];
     const match = route.exec(pathname);
     if (pathname !== endpoint && !match) return fail('not_found', 404);
     const action = match?.[2] ?? 'start';
+    if (trial && !['start','events','close'].includes(action)) return fail('method', 405);
     if (req.method !== (action === 'events' ? 'GET' : 'POST')) return fail('method', 405);
     if (h['poppy-version']?.length !== 1 || !/^1\.\d+$/.test(req.headers['poppy-version'])) {
       return fail('version_unsupported');
     }
     const identity = await verify(req, req.method, pathname);
+    if (trial?.expired()) return fail('closed', 410);
     if (!identity) return fail('invalid_session');
     if (identity.limited) return fail('limit', 429);
     const query = new URL(req.url, origin).searchParams;
@@ -146,6 +234,7 @@ export function createConversations({origin, clientId, jwks, dispatch}) {
     const cursor = (stream ? req.headers['last-event-id'] : null) ?? query.get('cursor');
     const owner = identity.owner;
     const missing = () => fail('conversation_not_found', 404);
+    if (trial && !trial.matches(owner)) return missing();
     const closed = () => fail('conversation_closed', 409);
     let c = match && conversations.get(match[1]);
     if (match && c?.owner !== owner) return missing();
@@ -153,9 +242,12 @@ export function createConversations({origin, clientId, jwks, dispatch}) {
     if (cursor !== null && !start) return fail('invalid_cursor');
     if (action === 'events') {
       if (c.listeners.size >= 8) return fail('limit', 429);
+      trial?.record(c, stream ? 'stream' : query.has('wait') ? 'wait' : 'read');
       return readEvents(res, c, start, stream, Number(query.get('wait')));
     }
     const body = await bodyOf(req).catch(() => null);
+    if (trial?.expired()) return fail('closed', 410);
+    if (trial && !trial.matches(owner)) return missing();
     if (!object(body) || !validId(body.id)) return fail();
     // Session JWT replay is rejected above. A fresh JWT with the same logical request is a retry.
     const key = `${owner}:${body.id}`;
@@ -178,14 +270,27 @@ export function createConversations({origin, clientId, jwks, dispatch}) {
       if (Object.keys(body).some(k => k !== 'id' && k !== 'message') || !validMessage(body.message)) {
         return fail();
       }
+      if (trial) {
+        const m = body.message;
+        if (!samples.has(m.text) || Object.keys(m).some(k => !['author','text','context'].includes(k)) ||
+            Object.keys(m.author).some(k => k !== 'type') ||
+            Object.keys(m.context ?? {}).some(k => !['locale','time_zone','user_available'].includes(k))) {
+          return fail();
+        }
+        if (!trial.take(owner, m.text)) return fail('sample_used', 409);
+      }
       if (!c) {
-        c = {id:id(), owner, events:[], closed:false, listeners:new Set()};
+        c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample:body.message.text};
         conversations.set(c.id, c);
       }
+      trial?.record(c, 'accepted');
       receive(c, body, dispatch);
     } else {
       if (Object.keys(body).length !== 1) return fail();
-      if (action === 'close') append(c, {type:'state', handoff:'none', responder:'agent', closed:true});
+      if (action === 'close') {
+        trial?.record(c, 'closed');
+        append(c, {type:'state', handoff:'none', responder:'agent', closed:true});
+      }
       if (action === 'handoff') reply(c, body.id, '测试期间无人工接入。', 'unsupported');
     }
     const status = action === 'start' ? 201 : 202;

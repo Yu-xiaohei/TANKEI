@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
 import {once} from 'node:events';
-import {existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer, request} from 'node:http';
 import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -11,6 +11,7 @@ import {dirname, join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import * as probe from '../scripts/muse-poppy/probe.mjs';
+import * as conversations from '../scripts/muse-poppy/conversations.mjs';
 
 const require = createRequire(new URL('../scripts/muse-poppy/package.json', import.meta.url));
 const {SignJWT, exportJWK, generateKeyPair, calculateJwkThumbprint} =
@@ -30,11 +31,118 @@ async function syntheticAgent(agentClientId = clientId, agentOrigin = origin) {
   const delegation = await new SignJWT({cnf:{jwk}})
     .setProtectedHeader({typ:'poppy-delegation+jwt', alg:'ES256', kid:'local'})
     .setIssuer(agentClientId).setIssuedAt().setExpirationTime('5m').setJti(id()).sign(root.privateKey);
-  const sign = sid => new SignJWT({sid, htm:'GET', htu:agentOrigin + operation})
+  const sign = (sid, htm = 'GET', path = operation, sub = 'sample') =>
+    new SignJWT({sid, htm, htu:agentOrigin + path})
     .setProtectedHeader({alg:'ES256', typ:'poppy-session+jwt', kid, poppy_dlg:delegation})
-    .setSubject('sample').setIssuer(agentClientId).setAudience(agentOrigin).setIssuedAt().setJti(id())
+    .setSubject(sub).setIssuer(agentClientId).setAudience(agentOrigin).setIssuedAt().setJti(id())
     .sign(signing.privateKey);
   return {sign, jwks};
+}
+
+const base = '/poppy/conversations';
+const sample = text => ({id:id(), message:{author:{type:'agent'}, text}});
+
+async function conversationLab(t) {
+  assert.equal(typeof conversations.createConversationTrial, 'function');
+  const agent = await syntheticAgent();
+  const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` :
+    `./tmp_tankei_${id()}.sock`;
+  const sid = id(), reports = [], stops = [];
+  let elapsed = 0;
+  const config = {origin, clientId, jwks:agent.jwks, socketPath, now:() => elapsed,
+    report:r => reports.push(r), stop:reason => stops.push(reason)};
+  assert.throws(() => conversations.createConversationTrial({...config, socketPath:'8888'}));
+  assert.throws(() => conversations.createConversationTrial({...config, origin:'https://example.com'}));
+  const server = createServer(conversations.createConversationTrial(config));
+  server.listen(socketPath);
+  await once(server, 'listening');
+  t.after(async () => {
+    const closed = once(server, 'close');
+    server.close();
+    server.closeAllConnections();
+    await closed;
+  });
+  const send = async (path, body, sub = 'sample') => {
+    const method = body ? 'POST' : 'GET';
+    const headers = {Host:new URL(origin).host};
+    if (path !== discovery && sub) {
+      headers['Poppy-Version'] = '1.0';
+      headers['Poppy-Session'] = await agent.sign(sid, method, path.split('?')[0], sub);
+    }
+    if (body) headers['Content-Type'] = 'application/json';
+    return new Promise((resolve, reject) => {
+      const req = request({socketPath, method, path, headers, agent:false, timeout:4000}, res => {
+        let raw = '';
+        res.setEncoding('utf8').on('data', chunk => { raw += chunk; });
+        res.on('end', () => resolve({status:res.statusCode, body:JSON.parse(raw)}));
+      });
+      req.on('timeout', () => req.destroy(new Error('timeout')));
+      req.on('error', reject);
+      req.end(body ? JSON.stringify(body) : undefined);
+    });
+  };
+  return {send, reports, stops, sid, advance:ms => { elapsed += ms; }};
+}
+
+test('conversation trial: one task per sample, delayed distinct proofs and no private logs', async t => {
+  const {send, reports, sid, stops} = await conversationLab(t);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const doc = await send(discovery);
+  assert.equal(doc.body.agent.protocols[0].endpoint, origin + base);
+  assert.equal(doc.body.apis, undefined);
+  const a = sample('sample-a'), b = sample('sample-b');
+  const left = await send(base + '?wait=1', a);
+  assert.equal(left.status, 201);
+  assert.deepEqual(await send(base, a), left);
+  const right = await send(base + '?wait=1', b);
+  assert.notEqual(left.body.conversation_id, right.body.conversation_id);
+  for (const {body} of [left, right]) {
+    assert.deepEqual(body.events.at(-1).message.data, {state:'accepted'});
+    assert.equal(body.working, false);
+  }
+  const read = ({body}) => send(`${base}/${body.conversation_id}/events?cursor=${body.cursor}`);
+  t.mock.timers.tick(120000);
+  const resultB = (await read(right)).body.events[0].message;
+  assert.equal(resultB.as_of_request, b.id);
+  assert.deepEqual((await read(left)).body.events, []);
+  t.mock.timers.tick(60000);
+  const resultA = (await read(left)).body.events[0].message;
+  assert.equal(resultA.as_of_request, a.id);
+  assert.deepEqual((await read(left)).body.events[0].message, resultA);
+  assert.notEqual(resultA.data.verification, resultB.data.verification);
+  for (const result of [resultA, resultB]) {
+    const code = result.data.verification;
+    assert.ok(result.text.includes(code));
+    const proof = createHash('sha256').update(code).digest('hex');
+    assert.ok(reports.some(r => r.phase === 'completed' && r.digest === proof));
+    assert.ok(reports.some(r => r.phase === 'offered' && r.digest === proof));
+    assert.ok(!JSON.stringify(reports).includes(code));
+  }
+  for (const value of [a.id, b.id, sid, left.body.conversation_id, right.body.conversation_id]) {
+    assert.ok(!JSON.stringify(reports).includes(value));
+  }
+  assert.deepEqual(stops, []);
+  assert.equal((await send(base, sample('sample-b'))).status, 409);
+  assert.equal(stops.length, 1);
+  assert.equal((await send(discovery)).status, 410);
+});
+
+for (const [label, attempt, status] of [
+  ['unauthenticated', lab => lab.send(base, sample('sample-a'), null), 400],
+  ['free text', lab => lab.send(base, sample('not a sample')), 400],
+  ['another owner', lab => lab.send(base, sample('sample-b'), 'other'), 404],
+  ['follow-up', (lab, conv) => lab.send(`${base}/${conv}/messages`, sample('sample-b')), 405],
+  ['timeout', lab => { lab.advance(1800000); return lab.send(discovery); }, 410]
+]) {
+  test(`conversation trial: stop on ${label}`, async t => {
+    const lab = await conversationLab(t);
+    const first = await lab.send(base, sample('sample-a'));
+    assert.equal(first.status, 201);
+    assert.equal((await attempt(lab, first.body.conversation_id)).status, status);
+    assert.equal(lab.stops.length, 1);
+    assert.equal((await lab.send(discovery)).status, 410);
+    assert.equal(lab.reports.filter(r => r.phase === 'accepted').length, 1);
+  });
 }
 
 async function setup(t) {
@@ -234,6 +342,31 @@ test('trial: launcher refuses untrusted metadata without opening a listener', as
   assert.equal(output.trim(), 'trial unavailable');
 });
 
+test('conversation trial: launcher accepts only the explicit mode and fixed test socket', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'tmp_tankei_conversations_'));
+  t.after(() => rmSync(cwd, {recursive:true, force:true}));
+  const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` :
+    `./tmp_tankei_${id()}.sock`;
+  const agent = await syntheticAgent();
+  const program = fileURLToPath(new URL('../scripts/muse-poppy/trial.mjs', import.meta.url));
+  const child = spawn(process.execPath, [program, origin, socketPath, '--conversations'],
+    {cwd, stdio:['pipe','pipe','pipe'], timeout:6000, windowsHide:true});
+  const closed = once(child, 'close');
+  let output = '';
+  child.stdout.on('data', chunk => {
+    output += chunk;
+    if (output.includes('trial ready') && !child.killed) child.kill('SIGTERM');
+  });
+  child.stdin.end(JSON.stringify({checked:Date.now(), client_id:probe.MUSE_AGENT,
+    jwks_uri:'https://muse.ai/poppy/jwks.json', versions:['1.0'], jwks:agent.jwks}));
+  await closed;
+  assert.match(output, /trial ready/);
+  if (process.platform !== 'win32') {
+    assert.match(output, /trial stopped: sigterm/);
+    assert.equal(existsSync(join(cwd, socketPath)), false);
+  }
+});
+
 test('trial: Linux socket is private to its owner and Nginx group', {skip:process.platform !== 'linux'}, async t => {
   const {child, socketFile} = await launchLinuxTrial(t);
   assert.equal(lstatSync(socketFile).mode & 0o777, 0o660);
@@ -315,6 +448,8 @@ test('trial: Nginx proxy preserves Host and path over the private socket', {
   const nginxBin = execFileSync('which', ['nginx'], {encoding:'utf8'}).trim();
   mkdirSync(join(nginxDir, 'temp/body'), {recursive:true});
   mkdirSync(join(nginxDir, 'temp/proxy'), {recursive:true});
+  chmodSync(join(nginxDir, 'temp'), 0o750);
+  for (const dir of ['body', 'proxy']) chmodSync(join(nginxDir, 'temp', dir), 0o770);
   const config = `
 worker_processes 1;
 pid nginx.pid;
@@ -347,6 +482,8 @@ ${[
 }
 `;
   writeFileSync(join(nginxDir, 'preview.conf'), config, {mode:0o640});
+  // A restrictive operator umask must not remove the preview worker's read bit.
+  chmodSync(join(nginxDir, 'preview.conf'), 0o640);
   const [, , gid] = execFileSync('getent', ['group', group], {encoding:'utf8'})
     .trim().split(':');
   execFileSync('sudo', ['-n','chown','-R',`${process.getuid()}:${Number(gid)}`,nginxDir]);

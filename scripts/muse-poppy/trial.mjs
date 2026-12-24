@@ -7,8 +7,8 @@ function fail() {
   process.exitCode = 2;
 }
 
-const [origin, socketPath, ...extra] = process.argv.slice(2);
-if (!origin || !socketPath || extra.length) {
+const [origin, socketPath, mode, ...extra] = process.argv.slice(2);
+if (!origin || !socketPath || extra.length || (mode !== undefined && mode !== '--conversations')) {
   fail();
 } else {
   try {
@@ -40,17 +40,32 @@ if (!origin || !socketPath || extra.length) {
         cleanupSocket();
         process.stdout.write(`trial stopped: ${reason}\n`);
       };
-      if (server.listening) server.close(finish);
-      else finish();
+      if (server.listening) {
+        server.close(finish);
+        if (mode) setTimeout(() => server.closeAllConnections(), 250).unref();
+      } else finish();
     };
-    server.on('request', createSocketTrial({
+    const create = mode ? (await import('./conversations.mjs')).createConversationTrial : createSocketTrial;
+    const handle = create({
       origin,
       clientId:MUSE_AGENT,
       jwks:{keys},
       socketPath,
       report:event => process.stdout.write(`${JSON.stringify(event)}\n`),
       stop
-    }));
+    });
+    server.on('request', (req, res) => {
+      handle(req, res).catch(() => {
+        res.destroy();
+        stop('handler_error');
+      });
+    });
+    if (mode) {
+      server.maxConnections = 12;
+      server.requestTimeout = 10000;
+      server.headersTimeout = 5000;
+      server.keepAliveTimeout = 2000;
+    }
     server.on('error', () => {
       stop('server_error');
       fail();
