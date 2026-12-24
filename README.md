@@ -4,7 +4,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：A-09 已验证一次真实 Muse 原聊自动回报。** [方案 4：Poppy Conversations](docs/quality/a-09-conversations.md)中，A 旁聊只发一次虚构委托，经本人批准后先显示受理，约三分钟后 Muse 再次读取并自动回报，核对码吻合。[后续双聊测试](docs/quality/a-09-conversations.md#双聊实测与修复)两项均未受理，样例格式修复仅在本机验证，临时入口已关闭。公网样例不接 Core；本机双样例另已通过隔离 Core 反序测试。[此前只读试点](docs/quality/a-09-poppy.md)中两聊共用协议会话标记。双聊隔离和私人任务回执尚未验证，真实业务往返 `0/2`，B01 受阻。
+**当前：A-09 已验证真实 Muse 双聊自动回报，虚构任务 `2/2`。** [方案 4：Poppy Conversations 双聊复测](docs/quality/a-09-conversations.md#双聊复测)中，A、B 各发一次委托，服务端先完成 B 再完成 A。无需追问，两边分别在原聊收到正确结果，核对码均吻合。临时入口已关闭。公网样例不接 Core；本机另已通过隔离 Core 反序测试。[此前只读试点](docs/quality/a-09-poppy.md)中两聊共用协议会话标记，尚不能据此强制隔离或确认签收。私人业务往返 `0/2`，B01 受阻。
 
 [A-11 本地配对申请](docs/quality/a-11-pairing.md)尚未接入真机。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 
