@@ -136,7 +136,7 @@ export function createConversations({origin, clientId, jwks, dispatch}) {
 }
 
 // Separate from the lab: no dispatch callback, credentials or Core integration.
-export function createConversationTrial({origin, clientId, jwks, socketPath, report, stop,
+export function createConversationTrial({origin, clientId, jwks, socketPath, report, stop, paired = false,
   now = () => performance.now()}) {
   const local = process.platform === 'win32' ? /^\\\\\.\\pipe\\tmp_tankei_[0-9A-Za-z_-]+$/ :
     /^\.\/tmp_tankei_[0-9A-Za-z_-]+\.sock$/;
@@ -147,10 +147,11 @@ export function createConversationTrial({origin, clientId, jwks, socketPath, rep
   if ((!test && !live) || !jwks?.keys?.length || typeof report !== 'function' ||
       typeof stop !== 'function') throw new Error('invalid conversation trial');
   const started = now(), timers = new Set(), used = new Set();
-  let stopped = false, calls = 0, owner;
+  let stopped = false, calls = 0, owner, first;
   function close(reason) {
     if (stopped) return;
     stopped = true;
+    first = undefined;
     for (const timer of timers) clearTimeout(timer);
     stop(reason);
   }
@@ -177,12 +178,23 @@ export function createConversationTrial({origin, clientId, jwks, socketPath, rep
   };
   const dispatch = ({sample}) => new Promise(resolve => {
     if (trial.expired()) return;
-    const timer = setTimeout(() => {
-      timers.delete(timer);
-      if (!trial.expired()) resolve(samples.get(sample));
-    }, sample === 'sample-a' ? 180000 : 120000);
-    timer.unref?.();
-    timers.add(timer);
+    const schedule = delay => {
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        if (!trial.expired()) resolve(samples.get(sample));
+      }, delay);
+      timer.unref?.();
+      timers.add(timer);
+    };
+    if (!paired) return schedule(sample === 'sample-a' ? 180000 : 120000);
+    // Both samples must be in flight, even when the second approval is delayed.
+    if (!first) {
+      first = schedule;
+      return;
+    }
+    first(180000);
+    first = undefined;
+    schedule(120000);
   });
   return handler({origin, clientId, jwks, dispatch}, socket =>
     typeof socket.server.address() === 'string' && socket.server.address() === socketPath, trial);

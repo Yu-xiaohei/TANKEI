@@ -8,7 +8,7 @@ function fail() {
 }
 
 const [origin, socketPath, mode, ...extra] = process.argv.slice(2);
-if (!origin || !socketPath || extra.length || (mode !== undefined && mode !== '--conversations')) {
+if (!origin || !socketPath || extra.length || ![undefined, '--conversations', '--paired'].includes(mode)) {
   fail();
 } else {
   try {
@@ -51,6 +51,7 @@ if (!origin || !socketPath || extra.length || (mode !== undefined && mode !== '-
       clientId:MUSE_AGENT,
       jwks:{keys},
       socketPath,
+      paired:mode === '--paired',
       report:event => process.stdout.write(`${JSON.stringify(event)}\n`),
       stop
     });

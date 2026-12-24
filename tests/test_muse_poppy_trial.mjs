@@ -42,14 +42,14 @@ async function syntheticAgent(agentClientId = clientId, agentOrigin = origin) {
 const base = '/poppy/conversations';
 const sample = text => ({id:id(), message:{author:{type:'agent'}, text}});
 
-async function conversationLab(t) {
+async function conversationLab(t, paired = false) {
   assert.equal(typeof conversations.createConversationTrial, 'function');
   const agent = await syntheticAgent();
   const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` :
     `./tmp_tankei_${id()}.sock`;
   const sid = id(), reports = [], stops = [];
   let elapsed = 0;
-  const config = {origin, clientId, jwks:agent.jwks, socketPath, now:() => elapsed,
+  const config = {origin, clientId, jwks:agent.jwks, socketPath, paired, now:() => elapsed,
     report:r => reports.push(r), stop:reason => stops.push(reason)};
   assert.throws(() => conversations.createConversationTrial({...config, socketPath:'8888'}));
   assert.throws(() => conversations.createConversationTrial({...config, origin:'https://example.com'}));
@@ -83,6 +83,48 @@ async function conversationLab(t) {
   };
   return {send, reports, stops, sid, advance:ms => { elapsed += ms; }};
 }
+
+for (const order of [['sample-a', 'sample-b'], ['sample-b', 'sample-a']]) {
+  test(`paired trial: ${order.join(' then ')} overlap and finish in reverse`, async t => {
+    const {send, reports, stops} = await conversationLab(t, true);
+    t.mock.timers.enable({apis:['setTimeout']});
+    const [first, second] = order.map(sample);
+    const start = request => send(base + '?wait=1', request);
+    const read = ({body}) => send(`${base}/${body.conversation_id}/events?cursor=${body.cursor}`);
+    const early = await start(first);
+    assert.equal(early.status, 201);
+    t.mock.timers.tick(240000);
+    assert.deepEqual(await start(first), early);
+    assert.deepEqual((await read(early)).body.events, []);
+    const late = await start(second);
+    assert.equal(late.status, 201);
+    assert.notEqual(early.body.conversation_id, late.body.conversation_id);
+    t.mock.timers.tick(120000);
+    const lastReply = (await read(late)).body.events[0].message;
+    assert.equal(lastReply.as_of_request, second.id);
+    assert.deepEqual((await read(early)).body.events, []);
+    t.mock.timers.tick(60000);
+    const firstReply = (await read(early)).body.events[0].message;
+    assert.equal(firstReply.as_of_request, first.id);
+    assert.notEqual(firstReply.data.verification, lastReply.data.verification);
+    assert.deepEqual(reports.filter(r => r.phase === 'accepted').map(r => r.sample), order);
+    assert.deepEqual(reports.filter(r => r.phase === 'completed').map(r => r.sample), order.toReversed());
+    assert.deepEqual(stops, []);
+  });
+}
+
+test('paired trial: a missing peer never yields a completion or extends the deadline', async t => {
+  const {send, reports, stops, advance} = await conversationLab(t, true);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {body} = await send(base + '?wait=1', sample('sample-a'));
+  t.mock.timers.tick(300000);
+  const history = await send(`${base}/${body.conversation_id}/events?cursor=${body.cursor}`);
+  assert.deepEqual(history.body.events, []);
+  advance(probe.MAX_TRIAL_MS);
+  assert.equal((await send(base, sample('sample-b'))).status, 410);
+  assert.deepEqual(stops, ['expired']);
+  assert.deepEqual(reports.map(r => r.phase), ['accepted', 'read']);
+});
 
 test('conversation trial: one task per sample, delayed distinct proofs and no private logs', async t => {
   const {send, reports, sid, stops} = await conversationLab(t);
@@ -210,20 +252,15 @@ async function launchLinuxTrial(t, {socketGroup, trialOrigin = origin} = {}) {
     }
     rmSync(directory, {recursive:true, force:true});
   });
+  const ready = once(child.stdout, 'data', {signal:AbortSignal.timeout(6000)});
   child.stdin.end(JSON.stringify({
     checked:Date.now(), client_id:'https://muse.ai/poppy/agent.json',
     jwks_uri:'https://muse.ai/poppy/jwks.json', versions:['1.0'], jwks:agent.jwks
   }));
-  const end = Date.now() + 6000;
-  while (Date.now() < end && child.exitCode === null && child.signalCode === null) {
-    try {
-      if (lstatSync(socketFile).isSocket()) break;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
-    await new Promise(resolve => setTimeout(resolve, 10));
-  }
-  assert.ok(existsSync(socketFile), 'trial should create its local socket');
+  // The socket exists briefly before the launcher has applied and verified its mode.
+  const [notice] = await ready;
+  assert.equal(notice.toString().trim(), 'trial ready');
+  assert.ok(lstatSync(socketFile).isSocket(), 'trial should create its local socket');
   return {child, socketFile, agent};
 }
 
@@ -342,14 +379,14 @@ test('trial: launcher refuses untrusted metadata without opening a listener', as
   assert.equal(output.trim(), 'trial unavailable');
 });
 
-test('conversation trial: launcher accepts only the explicit mode and fixed test socket', async t => {
+async function checkLauncher(t, mode) {
   const cwd = mkdtempSync(join(tmpdir(), 'tmp_tankei_conversations_'));
   t.after(() => rmSync(cwd, {recursive:true, force:true}));
   const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` :
     `./tmp_tankei_${id()}.sock`;
   const agent = await syntheticAgent();
   const program = fileURLToPath(new URL('../scripts/muse-poppy/trial.mjs', import.meta.url));
-  const child = spawn(process.execPath, [program, origin, socketPath, '--conversations'],
+  const child = spawn(process.execPath, [program, origin, socketPath, mode],
     {cwd, stdio:['pipe','pipe','pipe'], timeout:6000, windowsHide:true});
   const closed = once(child, 'close');
   let output = '';
@@ -365,7 +402,11 @@ test('conversation trial: launcher accepts only the explicit mode and fixed test
     assert.match(output, /trial stopped: sigterm/);
     assert.equal(existsSync(join(cwd, socketPath)), false);
   }
-});
+}
+
+for (const mode of ['--conversations','--paired']) {
+  test(`conversation trial: launcher accepts ${mode} on the fixed test socket`, t => checkLauncher(t, mode));
+}
 
 test('trial: Linux socket is private to its owner and Nginx group', {skip:process.platform !== 'linux'}, async t => {
   const {child, socketFile} = await launchLinuxTrial(t);
