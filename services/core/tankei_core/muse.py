@@ -1,4 +1,4 @@
-"""Paired manual retrieval for Muse hosts. This Alpha only calls loopback Core."""
+"""Paired result retrieval for Muse hosts. This Alpha only calls loopback Core."""
 
 import hashlib
 import json
@@ -55,11 +55,19 @@ class Delivery:
     result: str = field(repr=False)
 
 
-class Conversation(Protocol):
+class BoundChat(Protocol):
     origin: Origin
 
+
+class Conversation(BoundChat, Protocol):
     def accept_once(self, delivery: Delivery) -> Receipt | None:
         """Atomically check origin and accept by event ID, returning the saved receipt."""
+        ...
+
+
+class ReceiptStore(BoundChat, Protocol):
+    def saved_receipt(self, event_id: str) -> Receipt | None:
+        """Look up an independently persisted receipt in this chat without delivering."""
         ...
 
 
@@ -112,7 +120,7 @@ class MuseConnector:
         finally:
             client.close()
 
-    def submit(self, chat: Conversation, message_id: str, goal: str) -> str:
+    def submit(self, chat: BoundChat, message_id: str, goal: str) -> str:
         self._check(chat)
         if not isinstance(goal, str) or not goal.strip() or "\0" in goal or len(goal) > MAX_BYTES:
             raise ConnectorError("invalid")
@@ -150,33 +158,59 @@ class MuseConnector:
             seen.add(cursor)
             params["after"] = cursor
 
+    def _delivery(self, chat: BoundChat, task_id: str) -> Delivery | None:
+        self._check(chat)
+        task = self._request("GET", "/v1/tasks/" + _id(task_id))
+        if task.get("task_id") != task_id or task.get("thread_ref") != self.origin.thread_ref:
+            raise ConnectorError("origin")
+        if task.get("state") != "completed":
+            return None
+        item = self._pending(task_id)
+        if item is None:
+            return None
+        revision, result = item.get("revision"), item.get("result")
+        if (type(revision) is not int or revision < 1 or type(task.get("revision")) is not int
+                or revision != task["revision"] or not isinstance(result, str)
+                or not result.strip() or task.get("result") != result):
+            raise ConnectorError("invalid")
+        receipt = Receipt(self.origin, task_id, revision, _id(item.get("event_id")))
+        self._check(chat)
+        return Delivery(receipt, result)
+
+    def prepare(self, chat: BoundChat, task_id: str) -> Delivery | None:
+        """Read a pending result. Its expected receipt is not proof of delivery."""
+        with self._lock:
+            return self._delivery(chat, task_id)
+
+    def _ack(self, chat: BoundChat, receipt: Receipt, saved: Receipt | None) -> Receipt:
+        if not isinstance(saved, Receipt) or type(saved.revision) is not int or saved != receipt:
+            raise ConnectorError("unconfirmed")
+        self._check(chat)
+        ack = self._request("POST", f"/v1/inbox/{receipt.event_id}/ack")
+        if ack.get("received") is not True:
+            raise ConnectorError("unconfirmed")
+        return receipt
+
+    def confirm_saved(self, chat: ReceiptStore, task_id: str) -> Receipt | None:
+        """Recheck the current event; never send the result again or accept a caller's receipt."""
+        with self._lock:
+            delivery = self._delivery(chat, task_id)
+            if delivery is None:
+                return None
+            try:
+                saved = chat.saved_receipt(delivery.receipt.event_id)
+            except Exception:
+                raise ConnectorError("unconfirmed") from None
+            return self._ack(chat, delivery.receipt, saved)
+
     def collect(self, chat: Conversation, task_id: str) -> Receipt | None:
         """Return None when there is no pending result; never dispatch an action."""
         with self._lock:
-            self._check(chat)
-            task = self._request("GET", "/v1/tasks/" + _id(task_id))
-            if task.get("task_id") != task_id or task.get("thread_ref") != self.origin.thread_ref:
-                raise ConnectorError("origin")
-            if task.get("state") != "completed":
+            delivery = self._delivery(chat, task_id)
+            if delivery is None:
                 return None
-            item = self._pending(task_id)
-            if item is None:
-                return None
-            revision, result = item.get("revision"), item.get("result")
-            if (type(revision) is not int or revision < 1 or type(task.get("revision")) is not int
-                    or revision != task["revision"] or not isinstance(result, str)
-                    or not result.strip() or task.get("result") != result):
-                raise ConnectorError("invalid")
-            receipt = Receipt(self.origin, task_id, revision, _id(item.get("event_id")))
-            self._check(chat)
             try:
-                saved = chat.accept_once(Delivery(receipt, result))
+                saved = chat.accept_once(delivery)
             except Exception:
                 raise ConnectorError("unconfirmed") from None
-            if not isinstance(saved, Receipt) or type(saved.revision) is not int or saved != receipt:
-                raise ConnectorError("unconfirmed")
-            self._check(chat)
-            ack = self._request("POST", f"/v1/inbox/{receipt.event_id}/ack")
-            if ack.get("received") is not True:
-                raise ConnectorError("unconfirmed")
-            return receipt
+            return self._ack(chat, delivery.receipt, saved)

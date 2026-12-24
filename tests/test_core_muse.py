@@ -49,10 +49,14 @@ class Chat:
             raise AssertionError("event contents changed")
         return saved.receipt
 
+    def saved_receipt(self, event_id):
+        saved = self.received.get(event_id)
+        return saved.receipt if saved else None
+
 
 class MuseMappingTest(unittest.TestCase):
     def test_connector_is_part_of_the_core_build(self):
-        self.assertEqual(tankei_core.MODULE_VERSIONS.get("muse"), "v0.1.0.0-alpha009.2.1223")
+        self.assertEqual(tankei_core.MODULE_VERSIONS.get("muse"), "v0.1.0.0-alpha009.3.1224")
         self.assertEqual(tankei_core.VERSION, tankei_core.MODULE_VERSIONS["muse"])
 
     def test_identity_and_request_keys_are_scoped_and_stable(self):
@@ -98,6 +102,94 @@ class MuseRoundTripTest(unittest.TestCase):
         status, inbox = call(self.port, token, method="GET", path="/v1/inbox")
         self.assertEqual(status, 200)
         return inbox["items"]
+
+    def test_prepare_is_repeatable_and_cannot_confirm_a_read(self):
+        from tankei_core.muse import ConnectorError
+
+        task = self.left.submit(self.a, "one", "sample-a")
+        self.assertIsNone(self.left.prepare(self.a, task))
+        self.run_sample(self.ta, task, "sample-a")
+        delivery = self.left.prepare(self.a, task)
+        self.assertEqual(json.loads(delivery.result)["place"], "样例地点 A")
+        self.assertEqual(self.left.prepare(self.a, task), delivery)
+        with self.assertRaisesRegex(ConnectorError, "^unconfirmed$"):
+            self.left.confirm_saved(self.a, task)
+        self.assertFalse(self.a.received)
+        self.assertEqual([i["event_id"] for i in self.pending(self.ta)], [delivery.receipt.event_id])
+
+    def test_saved_receipt_survives_reconnect_and_only_confirms_its_event_once(self):
+        from tankei_core.muse import MuseConnector
+
+        tasks = [self.left.submit(self.a, str(i), "sample-a") for i in range(2)]
+        for task in tasks:
+            self.run_sample(self.ta, task, "sample-a")
+        first, second = (self.left.prepare(self.a, task) for task in tasks)
+        self.a.accept_once(second)
+        reopened = MuseConnector(self.port, self.ta, self.a.origin)
+        barrier = Barrier(2)
+
+        def confirm(_):
+            barrier.wait(timeout=10)
+            return reopened.confirm_saved(self.a, tasks[1])
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertCountEqual(pool.map(confirm, range(2)), [second.receipt, None])
+        self.assertIsNone(self.left.prepare(self.a, tasks[1]))
+        self.assertEqual(self.left.prepare(self.a, tasks[0]), first)
+        self.assertEqual(list(self.a.received), [second.receipt.event_id])
+
+    def test_split_delivery_requires_the_original_pair_and_exact_saved_receipt(self):
+        from tankei_core.muse import ConnectorError
+
+        task = self.left.submit(self.a, "one", "sample-a")
+        self.run_sample(self.ta, task, "sample-a")
+        for method in ("prepare", "confirm_saved"):
+            with self.assertRaisesRegex(ConnectorError, "^origin$"):
+                getattr(self.left, method)(self.b, task)
+            with self.assertRaisesRegex(ConnectorError, "^denied$"):
+                getattr(self.right, method)(self.b, task)
+        item = self.left.prepare(self.a, task)
+        for change in ({"origin": self.b.origin}, {"task_id": str(uuid4())},
+                       {"event_id": str(uuid4())}, {"revision": 2}, {"revision": True}):
+            with self.subTest(change=change):
+                self.a.saved_receipt = lambda event_id: replace(item.receipt, **change)
+                with self.assertRaisesRegex(ConnectorError, "^unconfirmed$"):
+                    self.left.confirm_saved(self.a, task)
+        self.assertEqual(len(self.pending(self.ta)), 1)
+        self.assertFalse(self.a.received or self.b.received)
+
+    def test_receipt_lookup_failure_or_origin_switch_keeps_event_pending(self):
+        from tankei_core.muse import ConnectorError
+
+        task = self.left.submit(self.a, "one", "sample-b")
+        self.run_sample(self.ta, task, "sample-b")
+        item = self.left.prepare(self.a, task)
+
+        def timeout(event_id):
+            raise TimeoutError("private details")
+
+        def switch(event_id):
+            self.a.origin = self.b.origin
+            return item.receipt
+
+        for lookup, error in ((timeout, "^unconfirmed$"), (switch, "^origin$")):
+            self.a.saved_receipt = lookup
+            with self.assertRaisesRegex(ConnectorError, error):
+                self.left.confirm_saved(self.a, task)
+        self.assertEqual(len(self.pending(self.ta)), 1)
+
+    def test_revocation_after_prepare_stops_confirmation(self):
+        from tankei_core.muse import ConnectorError
+
+        task = self.left.submit(self.a, "one", "sample-b")
+        self.run_sample(self.ta, task, "sample-b")
+        receipt = self.a.accept_once(self.left.prepare(self.a, task))
+        self.db.execute("UPDATE tankei.connections SET revoked=true WHERE digest=%s",
+                        (hashlib.sha256(self.ta.encode()).digest(),))
+        with self.assertRaisesRegex(ConnectorError, "^denied$"):
+            self.left.confirm_saved(self.a, task)
+        self.assertIsNone(self.db.execute(
+            "SELECT 1 FROM tankei.acknowledgements WHERE event_id=%s", (receipt.event_id,)).fetchone())
 
     def test_interleaved_submit_replay_and_reverse_delivery(self):
         from tankei_core.muse import ConnectorError

@@ -1,6 +1,6 @@
 # A-09 · 方案 4：Poppy Conversations 回程
 
-2026-12-24 · A-09 / 连接适配 / Codex Desktop / GPT-5 · 基线 `81aa03c`，分支 `codex/a-03-core`。仅补充 `SELF-11`，不改 `009.2` 的产品版本和验收门槛。
+2026-12-24 · A-09 / 连接适配 / Codex Desktop / GPT-5 · 初始基线 `81aa03c`，分支 `codex/a-03-core`。公网虚构试点和后续 [Core 009.3 分步取件](a-09-muse.md#0093-分步取件)分别取证，不改变验收门槛。
 
 **真实 Muse [双聊复测](#双聊复测)通过：虚构任务 `2/2` 各自自动回原聊。** 两项先后受理、反序完成，手机端分别核对成功。临时入口已撤回。私人业务往返 `0/2`，`INT-07`、`B01` 未通过。[一次性虚构联测](#一次性虚构联测)与本机实验相互隔离：本机用官方测试代理和回环 HTTPS 客户端代替 Muse，实际经过隔离 Core、PostgreSQL 16 和本地样例工具；公网不接 Core 或测试库。
 
@@ -20,7 +20,9 @@
 
 会话按代理和用户归属，请求号在该归属内跨路径去重。`sid` 不作聊天号；消息内容不决定收件人。只把 `sample-a`、`sample-b` 交给测试适配器，其他文本不执行。请求体至多 16 KiB，每实例至多保留 64 条已接受请求，每个对话最多 8 条等待读取；长轮询至多 5 秒，事件流至多 8 秒。只验证无业务登录的消息子集，不提供人工接管、直接对话、扩展和生产级存储。
 
-[隔离适配器](../../tests/test_muse_poppy_core.py)由 [Node 专项](../../tests/test_muse_poppy.mjs)显式启动。两个 `Origin` 都是本地测试夹具，不从 Muse 参数创建真实授权。每个测试对话独立配对，走 `MuseConnector.submit`、一次性测试批准、`execute`、任务详情和收件箱核对；只把对应样例的地点交还测试代理。串行反序是测试安排，不是生产调度策略。
+[隔离适配器](../../tests/test_muse_poppy_core.py)由 [Node 专项](../../tests/test_muse_poppy.mjs)显式启动。`009.3` 由夹具独立生成两个 `Origin` 和配对，协议对话号只关联回复，不作授权。走 `MuseConnector.submit`、一次性测试批准、`execute` 和 `prepare`，只把对应样例的地点交还测试代理。串行反序是测试安排，不是生产调度策略。
+
+`009.3` 复测：两次错聊取件均报 `origin`；HTTPS 客户端读完两份结果后，`confirm_saved` 两次均报 `unconfirmed`，各原收件箱仍留一条事件，确认表为零。共两次本地工具执行、零手机请求。此处不模拟成功回执，独立收件后的确认另见 [Core 专项](a-09-muse.md#0093-分步取件)。
 
 依据：[Poppy 1.0 定版规范](https://github.com/personal-agent-protocol/personal-agent-protocol/blob/1eef4ecc98c8f6e3b7199e644a1dc8e9a95c293e/content/versions/1.0/spec.mdx) 第 8.2 至 8.7 节。`working` 表示正在组织当前回复，不能拿它表示耗时业务一直在执行。回完受理后为 `false`，完成结果另写消息。第 9 节的 `tasks.endpoint` 用于说明任务覆盖、技能或反馈，不提供原聊天投递。
 
@@ -39,7 +41,7 @@ node --test tests/test_muse_poppy.mjs tests/test_muse_poppy_trial.mjs
 .\.venv\Scripts\python.exe -B -m unittest discover -s ..\..\tests -p 'test_core_muse*.py' -v
 ```
 
-Windows 实测：从新增模块缺失开始，修复测试端 GET 误带正文和接收端未兼容分块 POST 后，通过官方校验。增加独立完成码前复现缺失和同文不可区分。最终 Node 22 项通过，5 项仅 Linux 套接字或 Nginx 检查未运行；原 Core / Muse 回归 22 项通过。两组官方检查嵌套在 Node 测试内，不重复计数：
+Windows 实测：从新增模块缺失开始，修复测试端 GET 误带正文和接收端未兼容分块 POST 后，通过官方校验。增加独立完成码前复现缺失和同文不可区分。`009.3` 复测 Node 44 项通过，5 项仅 Linux 套接字或 Nginx 检查未运行；Core / Muse 回归 27 项通过。两组官方检查嵌套在 Node 测试内，不重复计数：
 
 - Conversations：76 项通过，其中 `conversations.*` 40 项全部通过；多版本与扩展发现 3 项不适用。
 - 原只读探针：37 项通过，4 项不适用。该入口不处理对话 POST。

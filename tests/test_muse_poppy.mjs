@@ -441,5 +441,7 @@ test('Poppy Conversations: isolated Core runs B then A; stream and reads never A
       assert.deepEqual(history.events.slice(1).map(e => e.message.data.state), ['accepted','completed']);
     }
     worker.stdin.end();
-    assert.deepEqual(await next(), {pending:2, tasks:2, tool_calls:2, phone_requests:0});
+    assert.deepEqual(await next(), {
+      pending:2, tasks:2, tool_calls:2, phone_requests:0, wrong_origin:2, unconfirmed:2
+    });
   });
