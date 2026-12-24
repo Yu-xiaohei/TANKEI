@@ -4,7 +4,9 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：A-09 优先核查 Muse 云端接入。** [Poppy 真实只读试点](docs/quality/a-09-poppy.md)四次请求均返回，但两个聊天共用协议会话标记；[官方 SDK 离线对照](docs/quality/a-09-muse.md#gadget-link-同步回传复核)仅证明当次调用配对。[A/B 一次性提醒](docs/quality/a-09-muse.md#官方定时任务回程候选)各回到创建旁聊。两次定时 GET 连接器不可用；A、B 侧 Python 标准库公开 GET 均返回 200、摘要吻合，结果均由本人确认来自对应测试旁聊。A 侧另有一次重复读取，未计入 B。两边公开读取回程已验证，但私人任务跨聊隔离仍未证明，真实业务任务取回仍为 `0/2`，B01 受阻。[A-11 本地配对申请](docs/quality/a-11-pairing.md)尚未接入真机。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
+**当前：A-09 优先验证 Muse 委托与回报。** [方案 4：Poppy Conversations](docs/quality/a-09-conversations.md)已在本机接通隔离 Core，两条虚构任务反序完成，结果各回对应协议对话。真实 Muse 是否在用户不再发消息时自动送回原旁聊仍待验证。[此前只读试点](docs/quality/a-09-poppy.md)中两聊共用协议会话标记；[公开读取和同轮样例回程](docs/quality/a-09-muse.md)不能证明私人任务隔离。真实业务往返 `0/2`，B01 受阻。
+
+[A-11 本地配对申请](docs/quality/a-11-pairing.md)尚未接入真机。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 
 | 我要做什么 | 入口 |
 |---|---|

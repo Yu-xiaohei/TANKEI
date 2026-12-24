@@ -52,4 +52,4 @@
 
 原 [SDK 实验](../../quality/a-09-muse.md#官方-sdk-离线互操作)和[蓝牙发现失败记录](../../quality/a-09-muse.md#发现失败复核)保留作对照，不再是接入前置。
 
-**优先项：[Poppy 只读实验](../../quality/a-09-poppy.md)。** 测试代理签名可以验真，但同一代理的服务会话不等于原生聊天。诊断标记不能构造 `Origin`、`request_id` 或 `Receipt`，不得据此提交、取回或确认任务。
+**优先项：[方案 4 · 会话代理](../../quality/a-09-conversations.md)。** 两个虚构委托经本机隔离 Core 反序完成，回到各自的协议对话。目标是本人只发一次，后续由 Muse 获取结果并回原旁聊，真实表现待测。[只读试点](../../quality/a-09-poppy.md)的诊断标记不能构造 `Origin`、`request_id` 或 `Receipt`；协议事件读取不签收。

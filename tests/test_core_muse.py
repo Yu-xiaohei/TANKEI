@@ -19,6 +19,21 @@ from test_core_http import call, pair, sandbox
 from test_core_postgres import serving
 
 
+def execute_sample(db, config, token, task_id, target):
+    """One permission, one local read, no phone. Only for disposable Core fixtures."""
+    owner = secrets.token_urlsafe(32)
+    db.execute("""
+        INSERT INTO tankei.permission_owners (digest, connection_digest, expires_at)
+        VALUES (%s, %s, clock_timestamp() + interval '5 minutes')
+    """, (hashlib.sha256(owner.encode()).digest(), hashlib.sha256(token.encode()).digest()))
+    scope = Scope(UUID(task_id), 1, "read_test", target, 1, 0,
+                  datetime.now(UTC) + timedelta(minutes=3))
+    headers = ["Bearer " + token]
+    if confirm(config, headers, owner, scope, scope.text()) != "approved":
+        raise AssertionError("Sample permission not granted")
+    return execute(config, headers, scope, tools=LocalMapTool(), clock=lambda: datetime.now(UTC))
+
+
 class Chat:
     """Only the platform boundary is simulated; Core, HTTP and storage are real."""
 
@@ -76,17 +91,7 @@ class MuseRoundTripTest(unittest.TestCase):
         self.right = MuseConnector(self.port, self.tb, self.b.origin)
 
     def run_sample(self, token, task_id, target):
-        owner = secrets.token_urlsafe(32)
-        self.db.execute("""
-            INSERT INTO tankei.permission_owners (digest, connection_digest, expires_at)
-            VALUES (%s, %s, clock_timestamp() + interval '5 minutes')
-        """, (hashlib.sha256(owner.encode()).digest(), hashlib.sha256(token.encode()).digest()))
-        scope = Scope(UUID(task_id), 1, "read_test", target, 1, 0,
-                      datetime.now(UTC) + timedelta(minutes=3))
-        headers = ["Bearer " + token]
-        self.assertEqual(confirm(self.config, headers, owner, scope, scope.text()), "approved")
-        outcome = execute(self.config, headers, scope, tools=LocalMapTool(),
-                          clock=lambda: datetime.now(UTC))
+        outcome = execute_sample(self.db, self.config, token, task_id, target)
         self.assertEqual((outcome.state, outcome.tool_calls), ("completed", 1))
 
     def pending(self, token):

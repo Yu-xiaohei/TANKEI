@@ -10,7 +10,7 @@ function text(value, min = 1) {
 }
 
 // Pin the test agent at startup. Never resolve URLs or keys supplied by the caller.
-async function verifySession(token, roots, clientId, origin) {
+async function verifySession(token, roots, clientId, origin, method, pathname) {
   const header = decodeProtectedHeader(token);
   const now = Math.floor(Date.now() / 1000);
   const delegation = await jwtVerify(header.poppy_dlg, roots, {
@@ -32,12 +32,35 @@ async function verifySession(token, roots, clientId, origin) {
     requiredClaims:['sub','sid','iat','jti','htm','htu']
   });
   if (header.typ !== 'poppy-session+jwt' || payload.aud !== origin ||
-      payload.htm !== 'GET' || payload.htu !== origin + path || 'ath' in payload ||
+      payload.htm !== method || payload.htu !== origin + pathname || 'ath' in payload ||
       !Number.isSafeInteger(payload.iat) || Math.abs(now - payload.iat) > windowSeconds ||
       payload.iat >= grant.exp || !text(payload.jti, 22) || !text(payload.sub) ||
       !text(payload.sid) || !/^[A-Za-z0-9_-]{22,256}$/.test(payload.sid) ||
       ('agent_id' in payload && !text(payload.agent_id))) return null;
   return payload;
+}
+
+export function sessionVerifier({origin, clientId, jwks}) {
+  const roots = createLocalJWKSet(jwks);
+  const runKey = randomBytes(32);
+  const marker = (...parts) => createHmac('sha256', runKey).update(JSON.stringify(parts))
+    .digest('hex').slice(0, 32);
+  const seen = new Map();
+  return async (req, method, pathname) => {
+    if (req.headersDistinct['poppy-session']?.length !== 1) return null;
+    const claims = await verifySession(req.headers['poppy-session'], roots, clientId, origin,
+      method, pathname).catch(() => null);
+    if (!claims) return null;
+    // No await between checking and recording. This scope is a single test process.
+    const now = Math.floor(Date.now() / 1000);
+    for (const [id, until] of seen) if (until < now) seen.delete(id);
+    const id = marker('request', clientId, claims.jti);
+    if (seen.has(id)) return null;
+    if (seen.size >= 512) return {limited:true};
+    seen.set(id, claims.iat + windowSeconds);
+    return {owner:marker('owner', clientId, claims.sub),
+      session:marker('session', clientId, claims.sub, claims.sid)};
+  };
 }
 
 function send(res, status, body) {
@@ -134,11 +157,10 @@ export function createSocketTrial({origin, clientId, jwks, socketPath, report, s
 const discoveryPath = '/.well-known/poppy.json';
 
 function endpoint({host, origin, clientId, jwks}, accepts, trial, socketOptions = {}) {
-  const roots = createLocalJWKSet(jwks);
+  const verify = sessionVerifier({origin, clientId, jwks});
   const runKey = randomBytes(32);
-  const marker = (...parts) => createHmac('sha256', runKey).update(JSON.stringify(parts))
-    .digest('hex').slice(0, 32);
-  const seen = new Map();
+  const digest = result => createHmac('sha256', runKey)
+    .update(JSON.stringify([result.session_marker, result.request_marker])).digest('hex');
   const observations = [];
   const discovery = {
     protocol_version:'1.0', organization:{name:'TANKEI', domain:host},
@@ -195,26 +217,18 @@ function endpoint({host, origin, clientId, jwks}, accepts, trial, socketOptions 
       trial?.reject();
       return send(res, 400, {error:'invalid_session'});
     };
-    if (headers['poppy-session']?.length !== 1) return invalid();
-    const claims = await verifySession(req.headers['poppy-session'], roots, clientId, origin)
-      .catch(() => null);
+    const claims = await verify(req, 'GET', path);
     if (trial?.expired()) return send(res, 410, {error:'closed'});
     if (!claims) return invalid();
-    // No await between checking and recording. This scope is a single test process.
-    const now = Math.floor(Date.now() / 1000);
-    for (const [id, until] of seen) if (until < now) seen.delete(id);
-    const id = marker('request', clientId, claims.jti);
-    if (seen.has(id)) return invalid();
-    if (seen.size >= 512) return send(res, 429, {error:'limit'});
-    seen.set(id, claims.iat + windowSeconds);
+    if (claims.limited) return send(res, 429, {error:'limit'});
     const result = {
-      session_marker:marker('session', clientId, claims.sub, claims.sid),
+      session_marker:claims.session,
       request_marker:randomBytes(16).toString('hex')
     };
     trial?.accept(result);
     // Keep four digests and a possible overflow witness, never the raw claims or headers.
     if (observations.length < 5) {
-      observations.push(marker('response', result.session_marker, result.request_marker));
+      observations.push(digest(result));
     }
     return send(res, 200, result);
   };
@@ -224,7 +238,7 @@ function endpoint({host, origin, clientId, jwks}, accepts, trial, socketOptions 
     for (const [i, expected] of observations.entries()) {
       const reply = replies[i];
       if (!text(reply?.session_marker) || !text(reply.request_marker) ||
-          marker('response', reply.session_marker, reply.request_marker) !== expected) return 'inconclusive';
+          digest(reply) !== expected) return 'inconclusive';
     }
     if (new Set(replies.map(r => r.request_marker)).size !== 4) return 'inconclusive';
     const [a, b, b2, a2] = replies.map(r => r.session_marker);

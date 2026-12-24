@@ -1,0 +1,196 @@
+// SELF-11: disposable loopback Company Agent, not a public server or a Muse chat binding.
+import {randomBytes} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+import {sessionVerifier} from './probe.mjs';
+
+const endpoint = '/poppy/conversations';
+const route = /^\/poppy\/conversations\/([A-Za-z0-9_-]{1,256})\/(messages|events|close|handoff|handoff\/cancel)$/;
+const id = () => randomBytes(16).toString('base64url');
+const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(value);
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const samples = new Map([['sample-a', '样例地点 A'], ['sample-b', '样例地点 B']]);
+
+function send(res, status, value) {
+  res.writeHead(status, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
+  res.end(JSON.stringify(value));
+}
+
+async function bodyOf(req) {
+  if (req.headersDistinct['content-type']?.length !== 1 ||
+      !/^application\/json(?:;\s*charset=utf-8)?$/i.test(req.headers['content-type']) ||
+      req.headers['content-encoding'] || Number(req.headers['content-length']) > 16384) return null;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({destroyOnReturn:false})) {
+    size += chunk.length;
+    if (size > 16384) {
+      req.resume();
+      return null;
+    }
+    chunks.push(chunk);
+  }
+  return JSON.parse(new TextDecoder('utf8', {fatal:true}).decode(Buffer.concat(chunks)));
+}
+
+function validMessage(m) {
+  return object(m) && ['agent','human'].includes(m.author?.type) &&
+    !['role','id','as_of_request','extensions'].some(k => k in m) &&
+    (!('as_of_cursor' in m) || (m.author.type === 'agent' && validId(m.as_of_cursor))) &&
+    (!('text' in m) || typeof m.text === 'string') &&
+    (!('context' in m) || object(m.context)) && (!('data' in m) || object(m.data)) &&
+    Boolean(m.text?.trim() || m.context || m.data);
+}
+
+function append(conversation, event) {
+  if (conversation.closed) return;
+  const entry = {id:id(), created_at:new Date().toISOString(), ...event};
+  conversation.events.push(entry);
+  if (entry.type === 'state') conversation.closed = entry.closed;
+  for (const notify of conversation.listeners) notify(entry);
+}
+
+function reply(conversation, request, text, state) {
+  const data = {state};
+  // Created only after completion, stable on reread. Never used for routing or access.
+  if (state === 'completed') data.verification = randomBytes(10).toString('hex');
+  append(conversation, {type:'message', message:{id:id(), role:'company', author:{type:'agent'},
+    as_of_request:request, text, data}});
+}
+
+function receive(conversation, body, dispatch) {
+  append(conversation, {type:'message', message:{...body.message, role:'user', id:body.id}});
+  const sample = body.message.text;
+  if (!samples.has(sample)) {
+    reply(conversation, body.id, '仅支持两项测试样例，未提交任务。', 'unsupported');
+    return;
+  }
+  // "accepted" is the agent's response, not proof of Core persistence or delivery.
+  reply(conversation, body.id, '测试代理已接收，结果将另行返回。', 'accepted');
+  const job = {conversationId:conversation.id, requestId:body.id, sample};
+  Promise.resolve().then(() => dispatch(job)).then(place => {
+    if (place !== samples.get(sample)) throw new Error('unexpected sample result');
+    reply(conversation, body.id, place, 'completed');
+  }).catch(() => reply(conversation, body.id, '结果未确认，未重试。', 'unknown'));
+}
+
+function snapshot(c, start) {
+  return {conversation_id:c.id, events:c.events.slice(start), cursor:c.events.at(-1).id,
+    has_more:false, working:false, handoff:'none', responder:'agent', closed:c.closed};
+}
+
+function readEvents(res, c, start, stream, wait) {
+  const frame = e => `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`;
+  if (stream) {
+    res.writeHead(200, {'Content-Type':'text/event-stream', 'Cache-Control':'no-store'});
+    for (const event of c.events.slice(start)) res.write(frame(event));
+    res.write('event: working\ndata: {"working":false}\n\n');
+    if (c.closed) return res.end();
+  } else if (start < c.events.length || !wait || c.closed) {
+    return send(res, 200, snapshot(c, start));
+  }
+  const dispose = () => {
+    c.listeners.delete(notify);
+    clearTimeout(timer);
+  };
+  const finish = () => {
+    dispose();
+    if (stream) res.end();
+    else send(res, 200, snapshot(c, start));
+  };
+  const notify = event => {
+    if (stream) res.write(frame(event));
+    if (!stream || c.closed) finish();
+  };
+  const timer = setTimeout(finish, stream ? 8000 : Math.min(wait, 5) * 1000);
+  c.listeners.add(notify);
+  res.once('close', dispose);
+}
+
+export function createConversations({origin, clientId, jwks, dispatch}) {
+  const {host, hostname, port} = new URL(origin);
+  if (hostname !== '127.0.0.1' || !port || origin !== `https://${host}` ||
+      clientId !== `${origin}/test-agent/agent.json` || !jwks?.keys?.length ||
+      typeof dispatch !== 'function') throw new Error('loopback test only');
+  const verify = sessionVerifier({origin, clientId, jwks});
+  const conversations = new Map(), requests = new Map();
+  const discovery = {protocol_version:'1.0', organization:{name:'TANKEI', domain:host},
+    web:{disabled:true}, agent:{protocols:[{type:'poppy', endpoint:origin + endpoint,
+      description:'TANKEI test agent. Only sample-a and sample-b; no private data.'}]}};
+
+  return async (req, res) => {
+    const fail = (error = 'invalid_request', status = 400) => send(res, status, {error});
+    const h = req.headersDistinct;
+    if (!req.socket.encrypted || req.socket.localAddress !== hostname || req.socket.localPort !== +port ||
+        req.socket.remoteAddress !== hostname || h.host?.length !== 1 || req.headers.host !== host) {
+      return fail('denied', 403);
+    }
+    if (h.cookie || h.authorization || (req.method === 'GET' &&
+        (h['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0))) return fail();
+    if (req.method === 'GET' && req.url === '/.well-known/poppy.json') return send(res, 200, discovery);
+    const pathname = req.url.split('?')[0];
+    const match = route.exec(pathname);
+    if (pathname !== endpoint && !match) return fail('not_found', 404);
+    const action = match?.[2] ?? 'start';
+    if (req.method !== (action === 'events' ? 'GET' : 'POST')) return fail('method', 405);
+    if (h['poppy-version']?.length !== 1 || !/^1\.\d+$/.test(req.headers['poppy-version'])) {
+      return fail('version_unsupported');
+    }
+    const identity = await verify(req, req.method, pathname);
+    if (!identity) return fail('invalid_session');
+    if (identity.limited) return fail('limit', 429);
+    const query = new URL(req.url, origin).searchParams;
+    if ([...query.keys()].some(k => !['wait','cursor'].includes(k) || query.getAll(k).length !== 1) ||
+        (query.has('wait') && !/^\d+$/.test(query.get('wait'))) ||
+        h['last-event-id']?.length > 1) return fail();
+    const stream = action === 'events' && req.headers.accept === 'text/event-stream';
+    const cursor = (stream ? req.headers['last-event-id'] : null) ?? query.get('cursor');
+    const owner = identity.owner;
+    const missing = () => fail('conversation_not_found', 404);
+    const closed = () => fail('conversation_closed', 409);
+    let c = match && conversations.get(match[1]);
+    if (match && c?.owner !== owner) return missing();
+    const start = cursor === null ? 0 : (c ? c.events.findIndex(e => e.id === cursor) + 1 : 0);
+    if (cursor !== null && !start) return fail('invalid_cursor');
+    if (action === 'events') {
+      if (c.listeners.size >= 8) return fail('limit', 429);
+      return readEvents(res, c, start, stream, Number(query.get('wait')));
+    }
+    const body = await bodyOf(req).catch(() => null);
+    if (!object(body) || !validId(body.id)) return fail();
+    // Session JWT replay is rejected above. A fresh JWT with the same logical request is a retry.
+    const key = `${owner}:${body.id}`;
+    const prior = requests.get(key);
+    if (prior) {
+      if (pathname !== prior.pathname || !isDeepStrictEqual(body, prior.body)) {
+        return fail('request_id_conflict', 409);
+      }
+      return send(res, prior.status, prior.response);
+    }
+    if (requests.size >= 64) return fail('limit', 429);
+    if (c?.closed && action !== 'close') return closed();
+    if ('parent_conversation_id' in body) {
+      if (action !== 'start' || !validId(body.parent_conversation_id)) return fail();
+      const parent = conversations.get(body.parent_conversation_id);
+      if (parent?.owner !== owner) return missing();
+      return parent.closed ? closed() : fail(); // No Direct Conversations in the lab.
+    }
+    if (action === 'start' || action === 'messages') {
+      if (Object.keys(body).some(k => k !== 'id' && k !== 'message') || !validMessage(body.message)) {
+        return fail();
+      }
+      if (!c) {
+        c = {id:id(), owner, events:[], closed:false, listeners:new Set()};
+        conversations.set(c.id, c);
+      }
+      receive(c, body, dispatch);
+    } else {
+      if (Object.keys(body).length !== 1) return fail();
+      if (action === 'close') append(c, {type:'state', handoff:'none', responder:'agent', closed:true});
+      if (action === 'handoff') reply(c, body.id, '测试期间无人工接入。', 'unsupported');
+    }
+    const status = action === 'start' ? 201 : 202;
+    const response = query.has('wait') ? snapshot(c, start) : {conversation_id:c.id};
+    requests.set(key, {pathname, body, status, response});
+    return send(res, status, response);
+  };
+}
