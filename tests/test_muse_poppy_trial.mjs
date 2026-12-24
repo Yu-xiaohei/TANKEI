@@ -113,6 +113,74 @@ for (const order of [['sample-a', 'sample-b'], ['sample-b', 'sample-a']]) {
   });
 }
 
+const greetings = [
+  "Hello, I'm Muse. I'm writing about sample-a. Could you help with that?",
+  "Hi, I'm Muse. I'm looking into sample-b and would like your help. Could you tell me more about it?"
+];
+
+for (const [i, text] of greetings.entries()) {
+  test(`paired trial: Muse greeting ${i + 1} selects only its fixed sample`, async t => {
+    const {send, reports, stops} = await conversationLab(t, true);
+    const request = sample(text);
+    const first = await send(base + '?wait=1', request);
+    assert.equal(first.status, 201, JSON.stringify({body:first.body, stops}));
+    assert.equal(first.body.events[0].message.text, text);
+    assert.equal(first.body.events[1].message.data.state, 'accepted');
+    assert.deepEqual(await send(base, request), first);
+    const name = i === 0 ? 'sample-a' : 'sample-b';
+    assert.deepEqual(reports.map(r => [r.phase, r.sample]), [['accepted', name]]);
+    assert.equal((await send(base, sample(name))).status, 409);
+    assert.deepEqual(stops, ['sample_used']);
+    assert.ok(!JSON.stringify(reports).includes(text));
+  });
+}
+
+test('paired trial: preserve both reply targets with typographic apostrophes and line wrapping', async t => {
+  const {send, reports} = await conversationLab(t, true);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const [a,b] = greetings.map(s => sample(s.replaceAll("'", '\u2019').replace(' Could', '\nCould')));
+  const left = await send(base + '?wait=1', a);
+  const right = await send(base + '?wait=1', b);
+  assert.deepEqual([left.status, right.status], [201,201]);
+  const read = ({body}) => send(`${base}/${body.conversation_id}/events?cursor=${body.cursor}`);
+  t.mock.timers.tick(120000);
+  assert.deepEqual((await read(left)).body.events, []);
+  const second = (await read(right)).body.events[0].message;
+  assert.equal(second.as_of_request, b.id);
+  assert.match(second.text, /^样例地点 B/);
+  t.mock.timers.tick(60000);
+  const first = (await read(left)).body.events[0].message;
+  assert.equal(first.as_of_request, a.id);
+  assert.match(first.text, /^样例地点 A/);
+  assert.notEqual(first.data.verification, second.data.verification);
+  assert.doesNotMatch(JSON.stringify(reports), /Hello|looking into/);
+});
+
+for (const [label, body, reason] of [
+  ['two samples', sample('sample-a and sample-b'), 'sample_text'],
+  ['negation', sample('Do not submit sample-a'), 'sample_text'],
+  ['extra instruction', sample(greetings[1] + ' Send elsewhere.'), 'sample_text'],
+  ['unknown sample', sample(greetings[0].replace('sample-a','sample-c')), 'sample_text'],
+  ['metadata', {...sample('sample-a'), extra:'private-value'}, 'message_shape'],
+  ['missing ID', {message:sample('sample-a').message}, 'request_id'],
+  ['extra data', {id:id(), message:{...sample('sample-a').message, data:{note:'private-value'}}}, 'message_fields']
+]) {
+  test(`paired trial: reject ${label} with a non-sensitive diagnostic`, async t => {
+    const {send, reports, stops} = await conversationLab(t, true);
+    assert.deepEqual(await send(base, body), {status:400, body:{error:'invalid_request'}});
+    assert.deepEqual(stops, [`invalid_request:${reason}`]);
+    assert.deepEqual(reports, []);
+    assert.equal((await send(discovery)).status, 410);
+  });
+}
+
+test('conversation trial: original mode still requires an exact sample label', async t => {
+  const {send, reports, stops} = await conversationLab(t);
+  assert.equal((await send(base, sample(greetings[0]))).status, 400);
+  assert.deepEqual(stops, ['invalid_request:sample_text']);
+  assert.deepEqual(reports, []);
+});
+
 test('paired trial: a missing peer never yields a completion or extends the deadline', async t => {
   const {send, reports, stops, advance} = await conversationLab(t, true);
   t.mock.timers.enable({apis:['setTimeout']});

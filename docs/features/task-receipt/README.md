@@ -52,4 +52,4 @@
 
 原 [SDK 实验](../../quality/a-09-muse.md#官方-sdk-离线互操作)和[蓝牙发现失败记录](../../quality/a-09-muse.md#发现失败复核)保留作对照，不再是接入前置。
 
-**优先项：[方案 4 · 会话代理](../../quality/a-09-conversations.md)。** 两个虚构委托经本机隔离 Core 反序完成。另一次真实 Muse 测试中，A 经批准后只提交一次，无需追问即收到延时完成结果；核对码吻合，B 未测。公网样例不接 Core。[只读试点](../../quality/a-09-poppy.md)的诊断标记不能构造 `Origin`、`request_id` 或 `Receipt`；协议事件读取不签收。
+**优先项：[方案 4 · 会话代理](../../quality/a-09-conversations.md)。** 两个虚构委托经本机隔离 Core 反序完成。另一次真实 Muse 测试中，A 经批准后只提交一次，无需追问即收到延时完成结果；核对码吻合。后续双聊两项未受理，样例格式修复待复测。公网样例不接 Core。[只读试点](../../quality/a-09-poppy.md)的诊断标记不能构造 `Origin`、`request_id` 或 `Receipt`；协议事件读取不签收。

@@ -10,6 +10,21 @@ const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.t
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const samples = new Map([['sample-a', '样例地点 A'], ['sample-b', '样例地点 B']]);
 
+// Only the paired synthetic trial recognizes these two complete Muse greetings.
+// Never extract a target from an arbitrary sentence that mentions a sample.
+function trialSample(text, paired) {
+  if (samples.has(text)) return text;
+  if (!paired || typeof text !== 'string') return null;
+  const phrase = text.trim().replaceAll('\u2019', "'").replace(/[ \r\n\t]+/g, ' ');
+  for (const name of samples.keys()) {
+    if (phrase === `Hello, I'm Muse. I'm writing about ${name}. Could you help with that?` ||
+        phrase === `Hi, I'm Muse. I'm looking into ${name} and would like your help. Could you tell me more about it?`) {
+      return name;
+    }
+  }
+  return null;
+}
+
 function send(res, status, value) {
   res.writeHead(status, {'Content-Type':'application/json', 'Cache-Control':'no-store'});
   res.end(JSON.stringify(value));
@@ -64,9 +79,8 @@ function reply(conversation, request, text, state) {
     as_of_request:request, text, data}});
 }
 
-function receive(conversation, body, dispatch) {
+function receive(conversation, body, dispatch, sample) {
   append(conversation, {type:'message', message:{...body.message, role:'user', id:body.id}});
-  const sample = body.message.text;
   if (!samples.has(sample)) {
     reply(conversation, body.id, '仅支持两项测试样例，未提交任务。', 'unsupported');
     return;
@@ -157,6 +171,7 @@ export function createConversationTrial({origin, clientId, jwks, socketPath, rep
   }
   const trial = {
     close,
+    sampleFor:text => trialSample(text, paired),
     expired() {
       const age = now() - started;
       if (!Number.isFinite(age) || age < 0 || age >= MAX_TRIAL_MS) close('expired');
@@ -209,10 +224,11 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
       description:'TANKEI test agent. Start one new conversation with exact text sample-a or sample-b. No private data. A later message carries the result and verification code.'}]}};
 
   return async (req, res) => {
-    const fail = (error = 'invalid_request', status = 400) => {
+    const fail = (error, status = 400, diagnostic = error) => {
       send(res, status, {error});
-      trial?.close(error);
+      trial?.close(diagnostic);
     };
+    const invalid = stage => fail('invalid_request', 400, `invalid_request:${stage}`);
     const h = req.headersDistinct;
     if (trial?.expired()) return fail('closed', 410);
     if (trial && !trial.allow()) return fail('limit', 429);
@@ -220,7 +236,7 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
       return fail('denied', 403);
     }
     if (h.cookie || h.authorization || (req.method === 'GET' &&
-        (h['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0))) return fail();
+        (h['transfer-encoding'] || Number(req.headers['content-length'] ?? 0) !== 0))) return invalid('headers');
     if (req.method === 'GET' && req.url === '/.well-known/poppy.json') {
       trial?.record({}, 'discovery');
       return send(res, 200, discovery);
@@ -241,7 +257,7 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
     const query = new URL(req.url, origin).searchParams;
     if ([...query.keys()].some(k => !['wait','cursor'].includes(k) || query.getAll(k).length !== 1) ||
         (query.has('wait') && !/^\d+$/.test(query.get('wait'))) ||
-        h['last-event-id']?.length > 1) return fail();
+        h['last-event-id']?.length > 1) return invalid('query');
     const stream = action === 'events' && req.headers.accept === 'text/event-stream';
     const cursor = (stream ? req.headers['last-event-id'] : null) ?? query.get('cursor');
     const owner = identity.owner;
@@ -260,7 +276,8 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
     const body = await bodyOf(req).catch(() => null);
     if (trial?.expired()) return fail('closed', 410);
     if (trial && !trial.matches(owner)) return missing();
-    if (!object(body) || !validId(body.id)) return fail();
+    if (!object(body)) return invalid('body');
+    if (!validId(body.id)) return invalid('request_id');
     // Session JWT replay is rejected above. A fresh JWT with the same logical request is a retry.
     const key = `${owner}:${body.id}`;
     const prior = requests.get(key);
@@ -273,32 +290,34 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
     if (requests.size >= 64) return fail('limit', 429);
     if (c?.closed && action !== 'close') return closed();
     if ('parent_conversation_id' in body) {
-      if (action !== 'start' || !validId(body.parent_conversation_id)) return fail();
+      if (action !== 'start' || !validId(body.parent_conversation_id)) return invalid('parent');
       const parent = conversations.get(body.parent_conversation_id);
       if (parent?.owner !== owner) return missing();
-      return parent.closed ? closed() : fail(); // No Direct Conversations in the lab.
+      return parent.closed ? closed() : invalid('parent'); // No Direct Conversations in the lab.
     }
     if (action === 'start' || action === 'messages') {
       if (Object.keys(body).some(k => k !== 'id' && k !== 'message') || !validMessage(body.message)) {
-        return fail();
+        return invalid('message_shape');
       }
+      const m = body.message;
+      const sample = trial ? trial.sampleFor(m.text) : m.text;
       if (trial) {
-        const m = body.message;
-        if (!samples.has(m.text) || Object.keys(m).some(k => !['author','text','context'].includes(k)) ||
+        if (Object.keys(m).some(k => !['author','text','context'].includes(k)) ||
             Object.keys(m.author).some(k => k !== 'type') ||
             Object.keys(m.context ?? {}).some(k => !['locale','time_zone','user_available'].includes(k))) {
-          return fail();
+          return invalid('message_fields');
         }
-        if (!trial.take(owner, m.text)) return fail('sample_used', 409);
+        if (!sample) return invalid('sample_text');
+        if (!trial.take(owner, sample)) return fail('sample_used', 409);
       }
       if (!c) {
-        c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample:body.message.text};
+        c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample};
         conversations.set(c.id, c);
       }
       trial?.record(c, 'accepted');
-      receive(c, body, dispatch);
+      receive(c, body, dispatch, sample);
     } else {
-      if (Object.keys(body).length !== 1) return fail();
+      if (Object.keys(body).length !== 1) return invalid('action_fields');
       if (action === 'close') {
         trial?.record(c, 'closed');
         append(c, {type:'state', handoff:'none', responder:'agent', closed:true});
