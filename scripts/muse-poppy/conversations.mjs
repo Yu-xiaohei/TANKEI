@@ -104,21 +104,29 @@ function snapshot(c, start) {
     has_more:false, working:false, handoff:'none', responder:'agent', closed:c.closed};
 }
 
+// A query response and a concurrent events reader can carry the same event.
+// Count the first offer only. Neither path is an acknowledgement.
+function offered(c, event) {
+  if (!c.trial || event.message?.role !== 'company') return;
+  const {verification, check} = event.message.data;
+  if (verification && !c.offered) {
+    c.offered = true;
+    c.trial.record(c, 'offered', verification);
+  }
+  if (check && !c.checkOffered) {
+    c.checkOffered = true;
+    c.trial.record(c, 'check_offered', check);
+  }
+}
+
 function readEvents(res, c, start, stream, wait) {
-  const offered = e => {
-    const code = e.message?.role === 'company' && e.message.data?.verification;
-    if (code) {
-      c.offered = e;
-      c.trial?.record(c, 'offered', code);
-    }
-  };
   const frame = e => {
-    offered(e);
+    offered(c, e);
     return `id: ${e.id}\ndata: ${JSON.stringify(e)}\n\n`;
   };
   const json = () => {
     const data = snapshot(c, start);
-    data.events.forEach(offered);
+    data.events.forEach(e => offered(c, e));
     send(res, 200, data);
   };
   if (stream) {
@@ -364,10 +372,19 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
         }
         if (checking) {
           if (m.text !== 'status' || m.author.type !== 'agent') return invalid('query_text');
-          if (!c.offered || c.queried) return fail('query_unavailable', 409);
-          if (m.as_of_cursor !== undefined && m.as_of_cursor !== c.offered.id) return invalid('query_cursor');
+          if (m.as_of_cursor !== undefined && !c.events.some(e => e.id === m.as_of_cursor &&
+              e.message?.role === 'company' && ['accepted','completed'].includes(e.message.data.state))) {
+            return invalid('query_cursor');
+          }
+          const completion = c.events.find(e => e.message?.role === 'company' && e.message.data.state === 'completed');
+          if (!completion || c.queried) {
+            const response = {error:c.queried ? 'query_used' : 'query_not_ready'};
+            trial.record(c, response.error);
+            requests.set(key, {pathname, body, status:409, response});
+            return send(res, 409, response);
+          }
           c.queried = true;
-          const pending = recheck(c, body, query.has('wait'), start);
+          const pending = recheck(c, body, query.has('wait'), start, completion.message.data.verification);
           requests.set(key, {pathname, body, pending});
           const result = await pending;
           return send(res, result.status, result.response);
@@ -416,17 +433,22 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
 }
 
 // There is no user-supplied task selector. The original conversation owns the lookup.
-async function recheck(c, body, wait, start) {
+async function recheck(c, body, wait, start, verification) {
   try {
     const {place, check} = await c.trial.core.query(c.sample, c.binding);
     if (c.trial.expired() || c.closed) return {status:410, response:{error:'closed'}};
     if (place !== samples.get(c.sample) || typeof check !== 'string' || !/^[0-9a-f]{20}$/.test(check) ||
-        check === c.offered.message.data.verification) throw new Error('invalid check');
+        check === verification) throw new Error('invalid check');
+    const data = {state:'checked', check};
+    if (!c.offered) data.verification = verification;
+    const text = `${place}，查回码 ${check}` + (data.verification ? `，完成核对码 ${verification}` : '');
+    c.trial.record(c, 'checked', check);
     append(c, {type:'message', message:{...body.message, role:'user', id:body.id}});
     append(c, {type:'message', message:{id:id(), role:'company', author:{type:'agent'},
-      as_of_request:body.id, text:`${place}，查回码 ${check}`, data:{state:'checked', check}}});
-    c.trial.record(c, 'checked', check);
-    return {status:202, response:wait ? snapshot(c, start) : {conversation_id:c.id}};
+      as_of_request:body.id, text, data}});
+    const response = wait ? snapshot(c, start) : {conversation_id:c.id};
+    response.events?.forEach(e => offered(c, e));
+    return {status:202, response};
   } catch {
     c.trial.close('core_unavailable');
     return {status:503, response:{error:'unavailable'}};

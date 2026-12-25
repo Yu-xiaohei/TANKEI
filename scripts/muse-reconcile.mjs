@@ -50,16 +50,21 @@ export function reconcileTrial(log, observations = {}) {
     } else if (!row || row.closed) invalid();
     else if (phase === 'closed') row.closed = true;
     else if (['read', 'wait', 'stream'].includes(phase)) row.queried = true;
+    else if (phase === 'query_not_ready' && row.completed === undefined) continue;
+    else if (phase === 'query_used' && row.checked) continue;
     else if (phase === 'completed') {
       if (rows.size !== 2 || order.shift() !== sample || digest !== digests[sample]) invalid();
       row.completed = at;
     } else if (phase === 'offered') {
-      if (!row.queried || row.completed === undefined || row.offered !== undefined ||
+      if ((!row.queried && !row.checked) || row.completed === undefined || row.offered !== undefined ||
           digest !== digests[sample]) invalid();
       row.offered = at;
     } else if (phase === 'checked') {
-      if (row.offered === undefined || row.checked || !digest || digest !== checks?.[sample]) invalid();
+      if (row.completed === undefined || row.checked || !digest || digest !== checks?.[sample]) invalid();
       row.checked = true;
+    } else if (phase === 'check_offered') {
+      if (!row.checked || row.checkOffered || digest !== checks[sample]) invalid();
+      row.checkOffered = true;
     } else invalid();
   }
   if (rows.size !== 2 || names.some(name => rows.get(name).offered === undefined ||
