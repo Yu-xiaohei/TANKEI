@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from http.client import HTTPConnection, HTTPException
 from threading import Lock
@@ -55,6 +56,19 @@ class Delivery:
     result: str = field(repr=False)
 
 
+@dataclass(frozen=True)
+class PendingPage:
+    items: tuple[Delivery, ...]
+    after: str | None
+
+
+@dataclass(frozen=True)
+class WakeReport:
+    sent: tuple[Receipt, ...]
+    reconciled: tuple[Receipt, ...]
+    more: bool
+
+
 class BoundChat(Protocol):
     origin: Origin
 
@@ -69,6 +83,22 @@ class ReceiptStore(BoundChat, Protocol):
     def saved_receipt(self, event_id: str) -> Receipt | None:
         """Look up an independently persisted receipt in this chat without delivering."""
         ...
+
+
+class WakeHost(Conversation, ReceiptStore, Protocol):
+    """The host must deduplicate by event even across concurrent sessions."""
+
+
+def _saved(chat: ReceiptStore, event_id: str) -> Receipt | None:
+    try:
+        return chat.saved_receipt(event_id)
+    except Exception:
+        raise ConnectorError("unconfirmed") from None
+
+
+def _require_receipt(expected: Receipt, actual: Receipt | None) -> None:
+    if not isinstance(actual, Receipt) or type(actual.revision) is not int or actual != expected:
+        raise ConnectorError("unconfirmed")
 
 
 def _id(value):
@@ -137,35 +167,51 @@ class MuseConnector:
             raise ConnectorError("invalid")
         return _id(data.get("task_id"))
 
-    def _pending(self, task_id):
+    def _page(self, after=None):
         params = {"thread_ref": self.origin.thread_ref, "limit": 10}
+        if after is not None:
+            params["after"] = _id(after)
+        page = self._request("GET", "/v1/inbox?" + urlencode(params))
+        items = page.get("items")
+        if not isinstance(items, list) or len(items) > params["limit"] or "next" not in page:
+            raise ConnectorError("invalid")
+        seen = set()
+        for item in items:
+            if not isinstance(item, dict) or item.get("thread_ref") != self.origin.thread_ref:
+                raise ConnectorError("origin")
+            event = _id(item.get("event_id"))
+            _id(item.get("task_id"))
+            if event == after or event in seen:
+                raise ConnectorError("invalid")
+            seen.add(event)
+        cursor = page["next"]
+        if cursor is not None and (not items or _id(cursor) != items[-1]["event_id"]):
+            raise ConnectorError("invalid")
+        return items, cursor
+
+    def _pending(self, task_id):
+        cursor = None
         seen = set()
         while True:
-            page = self._request("GET", "/v1/inbox?" + urlencode(params))
-            items = page.get("items")
-            if not isinstance(items, list) or len(items) > params["limit"] or "next" not in page:
-                raise ConnectorError("invalid")
+            items, cursor = self._page(cursor)
             for item in items:
-                if not isinstance(item, dict) or item.get("thread_ref") != self.origin.thread_ref:
-                    raise ConnectorError("origin")
-                if _id(item.get("task_id")) == task_id:
+                if item["task_id"] == task_id:
                     return item
-            if page["next"] is None:
+            if cursor is None:
                 return None
-            cursor = _id(page["next"])
-            if not items or cursor != items[-1].get("event_id") or cursor in seen:
+            if cursor in seen:
                 raise ConnectorError("invalid")
             seen.add(cursor)
-            params["after"] = cursor
 
-    def _delivery(self, chat: BoundChat, task_id: str) -> Delivery | None:
+    def _delivery(self, chat: BoundChat, task_id: str, item=None) -> Delivery | None:
         self._check(chat)
         task = self._request("GET", "/v1/tasks/" + _id(task_id))
         if task.get("task_id") != task_id or task.get("thread_ref") != self.origin.thread_ref:
             raise ConnectorError("origin")
         if task.get("state") != "completed":
             return None
-        item = self._pending(task_id)
+        if item is None:
+            item = self._pending(task_id)
         if item is None:
             return None
         revision, result = item.get("revision"), item.get("result")
@@ -177,14 +223,27 @@ class MuseConnector:
         self._check(chat)
         return Delivery(receipt, result)
 
+    def resume(self, chat: BoundChat, *, after: str | None = None) -> PendingPage:
+        """Read one page after reconnect, without needing local task IDs or sending anything."""
+        with self._lock:
+            self._check(chat)
+            items, cursor = self._page(after)
+            deliveries = []
+            for item in items:
+                delivery = self._delivery(chat, item["task_id"], item)
+                if delivery is None:
+                    raise ConnectorError("invalid")
+                deliveries.append(delivery)
+            self._check(chat)
+            return PendingPage(tuple(deliveries), cursor)
+
     def prepare(self, chat: BoundChat, task_id: str) -> Delivery | None:
         """Read a pending result. Its expected receipt is not proof of delivery."""
         with self._lock:
             return self._delivery(chat, task_id)
 
     def _ack(self, chat: BoundChat, receipt: Receipt, saved: Receipt | None) -> Receipt:
-        if not isinstance(saved, Receipt) or type(saved.revision) is not int or saved != receipt:
-            raise ConnectorError("unconfirmed")
+        _require_receipt(receipt, saved)
         self._check(chat)
         ack = self._request("POST", f"/v1/inbox/{receipt.event_id}/ack")
         if ack.get("received") is not True:
@@ -197,10 +256,7 @@ class MuseConnector:
             delivery = self._delivery(chat, task_id)
             if delivery is None:
                 return None
-            try:
-                saved = chat.saved_receipt(delivery.receipt.event_id)
-            except Exception:
-                raise ConnectorError("unconfirmed") from None
+            saved = _saved(chat, delivery.receipt.event_id)
             return self._ack(chat, delivery.receipt, saved)
 
     def collect(self, chat: Conversation, task_id: str) -> Receipt | None:
@@ -214,3 +270,45 @@ class MuseConnector:
             except Exception:
                 raise ConnectorError("unconfirmed") from None
             return self._ack(chat, delivery.receipt, saved)
+
+    def notify_pending(self, chat: WakeHost, *, is_current: Callable[[], bool]) -> WakeReport:
+        """Process one authorized wake. A later wake starts at the first unconfirmed event."""
+        def check():
+            try:
+                active = is_current()
+            except Exception:
+                raise ConnectorError("denied") from None
+            if active is not True:
+                raise ConnectorError("denied")
+            self._check(chat)
+
+        with self._lock:
+            check()
+            items, cursor = self._page()
+            sent, reconciled = [], []
+            for item in items:
+                check()
+                saved = _saved(chat, item["event_id"])
+                # The host may have been replaced or revoked during its receipt lookup.
+                check()
+                delivery = self._delivery(chat, item["task_id"])
+                if delivery is None:
+                    continue  # A competing reader already confirmed this event.
+                if (delivery.receipt.event_id != item["event_id"]
+                        or delivery.receipt.revision != item.get("revision")
+                        or delivery.result != item.get("result")):
+                    raise ConnectorError("invalid")
+                check()
+                if saved is not None:
+                    reconciled.append(self._ack(chat, delivery.receipt, saved))
+                    continue
+                try:
+                    response = chat.accept_once(delivery)
+                except Exception:
+                    raise ConnectorError("unconfirmed") from None
+                _require_receipt(delivery.receipt, response)
+                check()
+                saved = _saved(chat, delivery.receipt.event_id)
+                check()
+                sent.append(self._ack(chat, delivery.receipt, saved))
+            return WakeReport(tuple(sent), tuple(reconciled), cursor is not None)

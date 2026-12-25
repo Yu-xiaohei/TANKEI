@@ -54,7 +54,9 @@ def sample_operation(config, source, headers, path):
     if task["state"] == "completed":
         result = json.loads(task["result"])
         if (not isinstance(result, dict) or result.get("tool") != "local_map_sample"
-                or result.get("place") != SAMPLES[sample] or result.get("phone_requests") != 0):
+                or result.get("place") != SAMPLES[sample]
+                or type(result.get("tool_calls")) is not int or result["tool_calls"] != 1
+                or type(result.get("phone_requests")) is not int or result["phone_requests"] != 0):
             return receipt.UNAVAILABLE
         response["place"] = SAMPLES[sample]
     return 200, response

@@ -57,7 +57,7 @@ class Chat:
 class MuseMappingTest(unittest.TestCase):
     def test_connector_is_part_of_the_core_build(self):
         self.assertEqual(tankei_core.MODULE_VERSIONS.get("muse"), "v0.1.0.0-alpha009.3.1224")
-        self.assertEqual(tankei_core.VERSION, tankei_core.MODULE_VERSIONS["muse"])
+        self.assertEqual(tankei_core.VERSION, tankei_core.MODULE_VERSIONS["muse_resume"])
 
     def test_identity_and_request_keys_are_scoped_and_stable(self):
         from tankei_core.muse import Origin

@@ -1,10 +1,9 @@
-"""Opt-in A-09 experiment. One connection, two fixed samples, no chat identity."""
+"""Opt-in Muse experiment. One connection, two fixed samples, no chat identity."""
 
 import hashlib
 import re
 import secrets
 import time
-from dataclasses import dataclass
 from threading import Lock
 from uuid import UUID
 
@@ -23,79 +22,85 @@ WINDOW = 1800
 LIMIT = 24
 
 
-@dataclass
-class Slot:
-    ticket: str
-    ref: str
-    state: str = "pending"
-    proof: str | None = None
+class TrialWindow:
+    """Lifecycle owned by the isolated harness, not by a replaceable HTTPS listener."""
+
+    def __init__(self, run_id, key_digest, grants, *, clock=time.monotonic):
+        if (not isinstance(run_id, UUID) or run_id.version != 4 or set(grants) != set(SAMPLES)
+                or not isinstance(key_digest, bytes) or len(key_digest) != 32):
+            raise ValueError("invalid trial")
+        self.source = f"cloud-lab:{run_id}"
+        self.key_digest = key_digest
+        self.grants = dict(grants)
+        self.clock = clock
+        self.deadline = clock() + WINDOW
+        self.remaining = LIMIT
+        self.lock = Lock()
+        self.submitted = set()
+        self.failed = set()
 
 
-def create_trial(config, run_id, key_digest, grants, execute_sample, *, clock=time.monotonic):
-    """The disposable harness provides private, local-only grants, never the caller."""
-    if (not isinstance(run_id, UUID) or run_id.version != 4 or set(grants) != set(SAMPLES)
-            or not isinstance(key_digest, bytes) or len(key_digest) != 32):
-        raise ValueError("invalid trial")
-    source = f"cloud-lab:{run_id}"
-    deadline = clock() + WINDOW
-    remaining = LIMIT
-    issued = {}
-    lock = Lock()
+def _marker(ticket, purpose):
+    # Opaque correlations for synthetic data only. Neither value grants access.
+    return hashlib.sha256(purpose + UUID(ticket).bytes).hexdigest()
+
+
+def create_trial(config, window, execute_sample):
+    """Use the same limited test window when the harness replaces the adapter."""
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
 
-    def finish(slot, sample):
+    def finish(ticket, sample):
         try:
-            if clock() >= deadline:
+            if window.clock() >= window.deadline:
                 return
-            outcome = execute_sample(grants[sample], slot.ticket, sample)
+            outcome = execute_sample(window.grants[sample], ticket, sample)
             if (outcome.state == "completed" and outcome.tool_calls == 1 and not outcome.phone_requests
                     and outcome.result.get("place") == SAMPLES[sample]):
-                with lock:
-                    slot.proof = secrets.token_hex(10)
-                    slot.state = "completed"
+                return
         except Exception:
             # A failed or uncertain worker is never run a second time in this trial.
             pass
-        finally:
-            with lock:
-                if slot.state == "pending":
-                    slot.state = "unavailable"
+        with window.lock:
+            window.failed.add(sample)
 
     def exchange(action, side, ref, background):
-        nonlocal remaining
-        # Serialize the two disposable slots, including a concurrent duplicate POST.
-        with lock:
-            if clock() >= deadline:
+        with window.lock:
+            if window.clock() >= window.deadline:
                 return 410, {"error": "closed"}
-            if remaining == 0:
+            if window.remaining == 0:
                 return 429, {"error": "limit"}
-            remaining -= 1
+            window.remaining -= 1
             if action == "check":
                 return 200, {"state": "ready", "mode": "sample-only"}
             sample = "sample-" + side.lower()
-            headers = ["Bearer " + grants[sample]]
+            headers = ["Bearer " + window.grants[sample]]
             if action == "submit":
-                if side in issued:
+                # An accepted sample stays spent even if the worker's grant is later revoked.
+                if sample in window.submitted:
                     return 409, {"error": "duplicate"}
-                status, data = sample_operation(config, source, headers, "/probe/v1/submit")
-                if status != 201 or clock() >= deadline:
+                status, data = sample_operation(config, window.source, headers, "/probe/v1/submit")
+                if status == 200:
+                    return 409, {"error": "duplicate"}
+                if status != 201 or window.clock() >= window.deadline:
                     return receipt.UNAVAILABLE
-                slot = issued[side] = Slot(data["ticket"], secrets.token_hex(12))
-                background.add_task(finish, slot, sample)
-                return 202, {"state": "accepted", "sample": side, "ref": slot.ref}
+                window.submitted.add(sample)
+                background.add_task(finish, data["ticket"], sample)
+                return 202, {"state": "accepted", "sample": side, "ref": _marker(data["ticket"], b"ref")[:24]}
 
-            slot = issued.get(side)
-            if not slot or not secrets.compare_digest(ref, slot.ref):
-                return 404, {"error": "not-found"}
-            status, data = sample_operation(config, source, headers, "/probe/v1/result")
-            if status != 200 or data.get("ticket") != slot.ticket or slot.state == "unavailable":
+            status, data = sample_operation(config, window.source, headers, "/probe/v1/result")
+            if status != 200 or window.clock() >= window.deadline:
                 return receipt.UNAVAILABLE
-            if slot.state == "pending":
+            ticket = data.get("ticket")
+            if not ticket or not secrets.compare_digest(ref, _marker(ticket, b"ref")[:24]):
+                return 404, {"error": "not-found"}
+            if sample in window.failed:
+                return receipt.UNAVAILABLE
+            if data["state"] in ("accepted", "running"):
                 return 200, {"state": "pending", "sample": side}
-            if data.get("place") != SAMPLES[sample]:
+            if data["state"] != "completed" or data.get("place") != SAMPLES[sample]:
                 return receipt.UNAVAILABLE
             return 200, {"state": "completed", "sample": side, "place": data["place"],
-                         "verification": slot.proof}
+                         "verification": _marker(ticket, b"completed")[:20]}
 
     @app.middleware("http")
     async def local_only(request, call_next):
@@ -113,7 +118,7 @@ def create_trial(config, run_id, key_digest, grants, execute_sample, *, clock=ti
     async def probe(request: Request, background: BackgroundTasks):
         auth = request.headers.getlist("authorization")
         match = len(auth) == 1 and re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", auth[0])
-        if not match or not secrets.compare_digest(hashlib.sha256(match[1].encode()).digest(), key_digest):
+        if not match or not secrets.compare_digest(hashlib.sha256(match[1].encode()).digest(), window.key_digest):
             return JSONResponse({"error": "denied"}, 403)
         action = request.scope["path"].removeprefix(BASE)
         sides = request.headers.getlist("x-tankei-sample")

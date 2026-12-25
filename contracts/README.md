@@ -38,6 +38,8 @@
 
 异步宿主使用 `prepare(chat, task_id)` 读取 `Delivery`，不写确认。`Delivery.receipt` 仅描述**预期**回执，不能当作收件证据。宿主独立完成接收并持久化后，`confirm_saved(chat, task_id)` 重查原配对下的待交付事件，只用事件号调用可信宿主的 `saved_receipt(event_id)`。五项字段全部匹配且会话未切换才确认，不再交付正文。无待交付事件返回 `None`，有事件但没有匹配回执报 `unconfirmed`。不能把模型返回的核对码、事件读取或调用者提供的回执直接写成确认。
 
+[A-10](../docs/quality/a-10-muse.md) 不新增网络路由。`resume(chat, after=None)` 返回 `PendingPage(items, after)`，每次最多十条；`after` 为空表示没有下一页。查询不执行、投递或签收。`notify_pending(chat, is_current=...)` 仅在获准的单次唤醒中处理首页。`WakeHost` 必须同时支持跨实例按事件号原子去重的 `accept_once` 和独立的 `saved_receipt`。已存回执只补确认，新交付还要回读一致；失败停止，不确定项留待下次核对。`WakeReport.sent` 和 `reconciled` 分别记录本轮经过交付调用和仅补确认的事件，`more` 是起始读取时的分页提示，不代表需要启动轮询。
+
 **信任边界。** 自定义连接器的 API 鉴权、聊天中填写的编号、设备订阅中的 `message.user` 都不能单独构造可信 `Origin`。只读侧聊检查不实现 `Conversation`，也不能把设备发送应答转成 `Receipt`。平台无可信绑定时不开放任务提交、查询和确认，不以定时轮询替代验证。见[接入方案核查](../docs/quality/a-09-muse.md#接入方案核查)。
 
 [方案 C 的 HTTPS 实验](../docs/quality/a-09-muse.md#方案-c-隔离验证)有两份独立样例授权，每份只产生一个受理号。另设[连接级授权](../docs/quality/a-09-muse.md#共享连接实验)，只允许即时核对，不接受正文或查询参数，不得复用返回的标记查询任务。两类授权不能混用。这些都是本机实验，不是产品接口，不改变以上契约。

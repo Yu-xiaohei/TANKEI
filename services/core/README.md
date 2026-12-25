@@ -1,6 +1,6 @@
 # TANKEI Core · 本地测试工程
 
-`A-03` 至 `A-09` · 2026-12-24 · 核心服务、权限治理、任务执行、连接适配 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环 HTTP、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `009`，[分项版本](tankei_core/__init__.py)分别登记。
+`A-03` 至 `A-10` · 2026-12-26 · 核心服务、权限治理、任务执行、连接适配 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环 HTTP、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `011`，[分项版本](tankei_core/__init__.py)分别登记。
 
 ## 复现
 
@@ -97,6 +97,12 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 [专项测试与真实联测条件](../../docs/quality/a-09-muse.md)覆盖回环 HTTP、单次授权和本地工具，真实宿主需另行提供[接收契约](../../contracts/README.md#原会话连接器)。本机 Alpha 不可作为公网服务运行，也不要求提供个人账户凭据。
 
 `009.2` 的[只读侧聊检查](tankei_core/muse_probe.py)只依赖两个读取方法，未装载设备 SDK；`009.3` 的分步取件另走 `MuseConnector`。`probe_side_chats(link, sides, is_current=...)` 由隔离宿主传入批准的侧聊对和持续授权检查，返回两个无标识的 `Observation`。这不是任务连接器。用 `test_core_muse*.py` 运行原连接器与合成订阅自测，无需真实账号或设备。
+
+## A-10 断线恢复与单次提醒
+
+`011.1` 在同一原会话配对下提供两个入口。重连后用 `resume(chat, after=...)` 分页查看待取事件，不需要本地任务列表，不发送或确认。可信宿主单次唤醒时调用 `notify_pending(chat, is_current=...)`，先查已存回执，未收到的才交付，回读匹配后才确认。每次仅处理首页，后续唤醒从尚未确认的第一项开始。没有常驻任务。
+
+见[复现与联测边界](../../docs/quality/a-10-muse.md#复现)。独立 HTTPS 样例只验证取件，不能作为可信宿主或提供聊天回执。
 
 ## A-11 独立模块
 

@@ -5,6 +5,7 @@ import json
 import secrets
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from http.client import HTTPSConnection
 from threading import Event
 from uuid import uuid4
@@ -13,19 +14,22 @@ from tankei_core.config import Config, HOST
 from test_core_http import pair, sandbox
 from test_core_muse import execute_sample
 from test_muse_cloud import https_server
-from muse_custom import create_trial
+from muse_custom import TrialWindow, create_trial
 
 
 BASE = "/a09-connector/v1/"
 
 
-def sample_app(db, config, run_id, digest, *, executor=execute_sample, **options):
+def sample_window(db, run_id, digest, **options):
     grants = {sample: pair(db, f"cloud-lab:{run_id}", sample) for sample in ("sample-a", "sample-b")}
+    return TrialWindow(run_id, digest, grants, **options)
 
+
+def sample_app(db, config, run_id, digest, *, executor=execute_sample, **options):
     def run(token, ticket, sample):
         return executor(db, config, token, ticket, sample)
 
-    return create_trial(config, run_id, digest, grants, run, **options)
+    return create_trial(config, sample_window(db, run_id, digest, **options), run)
 
 
 class CustomTest(unittest.TestCase):
@@ -43,17 +47,22 @@ class CustomTest(unittest.TestCase):
         self.finished = {side: Event() for side in "AB"}
         self.calls = []
         digest = hashlib.sha256(self.key.encode()).digest()
-        app = sample_app(self.db, self.config, self.run_id, digest, executor=self.run_sample,
-                         clock=lambda: self.now)
-        self.port, self.tls = self.enterContext(https_server(app))
+        self.window = sample_window(self.db, self.run_id, digest, clock=lambda: self.now)
+        self.servers = self.enterContext(ExitStack())
+        self.start_adapter()
         self.addCleanup(self.release.set)
 
-    def run_sample(self, db, config, token, ticket, sample):
+    def start_adapter(self):
+        self.servers.close()
+        app = create_trial(self.config, self.window, self.run_sample)
+        self.port, self.tls = self.servers.enter_context(https_server(app))
+
+    def run_sample(self, token, ticket, sample):
         self.calls.append(sample)
         try:
             if not self.release.wait(3):
                 raise AssertionError("worker not released")
-            return execute_sample(db, config, token, ticket, sample)
+            return execute_sample(self.db, self.config, token, ticket, sample)
         finally:
             self.finished[sample[-1].upper()].set()
 
@@ -152,6 +161,28 @@ class CustomTest(unittest.TestCase):
         for _ in range(24):
             self.assertEqual(self.request("check")[0], 200)
         self.assertEqual(self.request("submit", "A")[0], 429)
+
+    def test_recreated_adapter_reads_completed_task_without_reexecution(self):
+        ref = self.submit("A")
+        self.assertTrue(self.finished["A"].wait(6))
+        result = self.request("result", "A", ref)
+        self.assertEqual(result[1]["state"], "completed")
+        self.start_adapter()
+        self.assertEqual(self.request("result", "A", ref), result)
+        self.assertEqual(self.request("result", "B", ref)[0], 404)
+        self.assertEqual(self.request("submit", "A"), (409, {"error": "duplicate"}))
+        self.assertEqual(self.calls, ["sample-a"])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM tankei.acknowledgements").fetchone(), (0,))
+
+    def test_recreated_adapter_does_not_renew_window_or_budget(self):
+        for _ in range(23):
+            self.assertEqual(self.request("check")[0], 200)
+        self.now = 1790
+        self.start_adapter()
+        self.assertEqual(self.request("check")[0], 200)
+        self.assertEqual(self.request("check")[0], 429)
+        self.now = 1800
+        self.assertEqual(self.request("check")[0], 410)
 
     def test_pending_then_completed_without_second_submit(self):
         self.release.clear()

@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 
 import uvicorn
 
+from tankei_core import recovery
 from tankei_core.config import Config, HOST
 from tankei_core.execution import LocalMapTool, execute
 from tankei_core.permissions import Scope, confirm
@@ -141,6 +142,19 @@ class CloudProbeTest(unittest.TestCase):
             SELECT count(*) FROM tankei.acknowledgements a JOIN tankei.events e USING(event_id)
             JOIN tankei.tasks t USING(task_id) WHERE t.source=%s
         """, (self.source,)).fetchone(), (0,))
+
+    def test_completed_result_requires_one_recorded_tool_call(self):
+        for token, side, count in ((self.a, "A", None), (self.b, "B", 2)):
+            status, response = self.request(token)
+            self.assertEqual(status, 201)
+            task = response["ticket"]
+            headers = ["Bearer " + token]
+            result = {"tool": "local_map_sample", "place": "样例地点 " + side, "phone_requests": 0}
+            if count is not None:
+                result["tool_calls"] = count
+            self.assertTrue(recovery.begin(self.config, headers, task, 1))
+            self.assertTrue(recovery.finish(self.config, headers, task, 1, json.dumps(result)))
+            self.assertEqual(self.read(token), (503, {"error": "unavailable"}))
 
     def test_duplicate_delivery_and_lost_response_recover_one_ticket(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
