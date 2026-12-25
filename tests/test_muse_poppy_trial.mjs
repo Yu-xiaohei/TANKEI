@@ -273,8 +273,10 @@ test('paired Core: an opt-in status query reads each original event once without
       assert.equal(response.as_of_request, status.id);
       assert.equal(response.data.state, 'checked');
       assert.match(response.data.check, /^[0-9a-f]{20}$/);
-      assert.notEqual(response.data.check, done.events[0].message.data.verification);
-      assert.equal(response.text, `样例地点 ${label}，查回码 ${response.data.check}`);
+      const original = done.events[0].message.data.verification;
+      assert.notEqual(response.data.check, original);
+      assert.equal(response.data.verification, original);
+      assert.equal(response.text, `样例地点 ${label}，查回码 ${response.data.check}，完成核对码 ${original}`);
       checks[`sample-${label.toLowerCase()}`] = createHash('sha256').update(response.data.check).digest('hex');
       assert.equal(JSON.stringify(reports).includes(response.data.check), false);
     }
@@ -288,8 +290,11 @@ test('paired Core: an opt-in status query reads each original event once without
     const {reconcileTrial} = await import('../scripts/muse-reconcile.mjs');
     const log = ['trial ready', ...reports.map(r => JSON.stringify(r)), JSON.stringify({core:summary}),
       'trial stopped: sigterm'].join('\n');
-    assert.equal(reconcileTrial(log).checked, 2);
-    assert.equal(reconcileTrial(log).displayed, 0);
+    const result = reconcileTrial(log);
+    assert.equal(result.checked, 2);
+    assert.equal(result.checks_offered, 2);
+    assert.equal(result.displayed, 0);
+    assert.equal(result.samples['sample-a'].first_offer, 'before_check');
   });
 
 test('paired Core: status retrieves a missed completion without prior GET, including an accepted cursor', async t => {
@@ -341,8 +346,39 @@ test('paired Core: status retrieves a missed completion without prior GET, inclu
     'trial stopped: sigterm'].join('\n');
   const result = reconcileTrial(log);
   assert.equal(result.checked, 2);
+  assert.equal(result.checks_offered, 2);
+  assert.equal(result.samples['sample-b'].first_offer, 'after_check');
   assert.equal(result.displayed, 0);
   assert.equal(result.checks_displayed, 0);
+});
+
+test('paired Core: a completed read is not proof of display; status recovers both codes after the cursor', async t => {
+  const verification = randomBytes(10).toString('hex'), check = randomBytes(10).toString('hex');
+  const calls = [];
+  const {send, reports, advance} = await conversationLab(t, true, {
+    async submit() {},
+    async finish(name) { calls.push(['finish', name]); return {place:'样例地点 B', verification}; },
+    async query(name) { calls.push(['query', name]); advance(17); return {place:'样例地点 B', check}; }
+  }, true);
+  t.mock.timers.enable({apis:['setTimeout']});
+  await send(base + '?wait=1', sample('sample-a'));
+  const {body:b} = await send(base + '?wait=1', sample('sample-b'));
+  const path = `${base}/${b.conversation_id}`;
+  t.mock.timers.tick(120000);
+  const {body:{cursor}} = await send(`${path}/events?cursor=${b.cursor}`);
+  advance(300000);
+  const status = sample('status');
+  status.message.as_of_cursor = cursor;
+  const query = () => send(`${path}/messages?wait=1&cursor=${cursor}`, status);
+  const response = await query();
+  assert.equal(response.status, 202);
+  assert.deepEqual(response.body.events.at(-1).message.data, {state:'checked', check, verification});
+  assert.deepEqual(await query(), response);
+  assert.deepEqual(calls, [['finish','sample-b'], ['query','sample-b']]);
+  assert.deepEqual(reports.filter(r => r.phase.startsWith('check')).map(r => [r.phase, r.elapsed_ms]),
+    [['check_started',300000], ['checked',300017], ['check_offered',300017]]);
+  assert.deepEqual(reports.filter(r => r.phase.endsWith('offered')).map(r => r.phase), ['offered','check_offered']);
+  assert.equal(JSON.stringify(reports).includes(verification), false);
 });
 
 test('paired Core: stop a query closed in flight, including a retry with the same request id', async t => {

@@ -51,7 +51,7 @@ export function reconcileTrial(log, observations = {}) {
     else if (phase === 'closed') row.closed = true;
     else if (['read', 'wait', 'stream'].includes(phase)) row.queried = true;
     else if (phase === 'query_not_ready' && row.completed === undefined) continue;
-    else if (phase === 'query_used' && row.checked) continue;
+    else if (phase === 'query_used' && (row.checked || row.checkStarted !== undefined)) continue;
     else if (phase === 'completed') {
       if (rows.size !== 2 || order.shift() !== sample || digest !== digests[sample]) invalid();
       row.completed = at;
@@ -59,37 +59,54 @@ export function reconcileTrial(log, observations = {}) {
       if ((!row.queried && !row.checked) || row.completed === undefined || row.offered !== undefined ||
           digest !== digests[sample]) invalid();
       row.offered = at;
+      // The check and both offers may have the same timestamp. Preserve log order.
+      row.firstOffer = row.checked ? 'after_check' : 'before_check';
+    } else if (phase === 'check_started') {
+      if (row.completed === undefined || row.checked || row.checkStarted !== undefined) invalid();
+      row.checkStarted = at;
     } else if (phase === 'checked') {
       if (row.completed === undefined || row.checked || !digest || digest !== checks?.[sample]) invalid();
       row.checked = true;
+      if (row.checkStarted !== undefined) row.checkProcessing = at - row.checkStarted;
     } else if (phase === 'check_offered') {
-      if (!row.checked || row.checkOffered || digest !== checks[sample]) invalid();
-      row.checkOffered = true;
+      if (!row.checked || row.offered === undefined || row.checkOffered !== undefined ||
+          digest !== checks[sample]) invalid();
+      row.checkOffered = at;
     } else invalid();
   }
-  if (rows.size !== 2 || names.some(name => rows.get(name).offered === undefined ||
-      !!rows.get(name).checked !== !!checks?.[name])) invalid();
+  if (rows.size !== 2) invalid();
+  for (const [name, row] of rows) {
+    if (row.offered === undefined || !!row.checked !== !!checks?.[name] ||
+        (row.checkStarted !== undefined && !row.checked)) invalid();
+  }
 
   if (!record(observations) || Object.keys(observations).some(key => !names.includes(key))) {
     throw new Error('invalid observation');
   }
   const samples = {};
-  let checksDisplayed = 0;
+  let checksOffered = 0, checksDisplayed = 0;
   for (const name of names) {
-    const {accepted, completed, offered, commit_ms} = rows.get(name);
+    const {accepted, completed, offered, commit_ms, firstOffer, checkOffered, checkProcessing} = rows.get(name);
     const seen = Object.hasOwn(observations, name) ? observations[name] : undefined;
-    if (Object.hasOwn(observations, name) && (!record(seen) || seen.digest !== digests[name] ||
-        Object.keys(seen).some(key => !['digest', 'check_digest', 'display_ms', 'membership', 'extra_charge'].includes(key)) ||
-        (seen.check_digest != null && seen.check_digest !== checks?.[name]) ||
+    if (Object.hasOwn(observations, name) && (!record(seen) || !Object.hasOwn(seen, 'digest') ||
+        seen.digest !== digests[name] || Object.keys(seen).some(key =>
+          !['digest', 'check_digest', 'display_ms', 'check_display_ms', 'membership', 'extra_charge'].includes(key)) ||
+        (seen.check_digest != null && (checkOffered === undefined || seen.check_digest !== checks?.[name])) ||
+        (seen.check_display_ms != null && (!seen.check_digest || !duration(seen.check_display_ms) ||
+          seen.check_display_ms < checkOffered - accepted)) ||
         (seen.display_ms != null && (!duration(seen.display_ms) || seen.display_ms < offered - accepted)) ||
         [seen.membership, seen.extra_charge].some(n => n != null && (!Number.isFinite(n) || n < 0)))) {
       throw new Error('invalid observation');
     }
+    if (checkOffered !== undefined) checksOffered++;
     if (seen?.check_digest) checksDisplayed++;
     samples[name] = {commit_ms, accepted_to_offer_ms:offered - accepted, completed_to_offer_ms:offered - completed,
+      first_offer:firstOffer, accepted_to_check_offer_ms:checkOffered === undefined ? null : checkOffered - accepted,
+      check_processing_ms:checkProcessing ?? null,
+      check_displayed:!!seen?.check_digest, check_display_ms:seen?.check_display_ms ?? null,
       displayed:!!seen, display_ms:seen?.display_ms ?? null, membership:seen?.membership ?? null,
       extra_charge:seen?.extra_charge ?? null};
   }
   return {displayed:Object.keys(observations).length, checked:Object.keys(checks ?? {}).length,
-    checks_displayed:checksDisplayed, pending:summary.core.pending, samples};
+    checks_offered:checksOffered, checks_displayed:checksDisplayed, pending:summary.core.pending, samples};
 }

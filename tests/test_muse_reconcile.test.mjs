@@ -33,6 +33,8 @@ test('match both reverse results independently without publishing identifiers or
   assert.equal(result.checked, 0);
   assert.equal(result.pending, 2);
   assert.deepEqual(result.samples[a], {commit_ms:2, accepted_to_offer_ms:10, completed_to_offer_ms:1,
+    first_offer:'before_check', accepted_to_check_offer_ms:null, check_processing_ms:null,
+    check_displayed:false, check_display_ms:null,
     displayed:true, display_ms:null, membership:null, extra_charge:null});
   assert.equal(result.samples[b].accepted_to_offer_ms, 6);
   assert.doesNotMatch(JSON.stringify(result), /[0-9a-f]{64}/);
@@ -42,8 +44,8 @@ test('manual checks need fresh matching evidence from the worker and the respons
   const checks = {[b]:'3'.repeat(64), [a]:'4'.repeat(64)};
   const log = change => fixture(rows => {
     rows.at(-1).core.checks = {...checks};
-    rows.splice(-1, 0, ...[b, a].map((sample, index) => ({phase:'checked', sample, elapsed_ms:22 + index,
-      backend:'isolated_core', digest:checks[sample]})));
+    rows.splice(-1, 0, ...[b, a].flatMap((sample, index) => ['checked','check_offered'].map(phase =>
+      ({phase, sample, elapsed_ms:22 + index, backend:'isolated_core', digest:checks[sample]}))));
     change?.(rows);
   });
   assert.equal(reconcileTrial(log()).checked, 2);
@@ -58,9 +60,78 @@ test('manual checks need fresh matching evidence from the worker and the respons
   for (const change of [
     rows => { rows.at(-2).digest = checks[b]; },
     rows => { rows.at(-2).digest = rows.at(-1).core.checks[a] = digests[a]; },
-    rows => { rows.splice(-2, 1); },
+    rows => { rows.splice(-3, 1); },
     rows => { delete rows.at(-1).core.checks; }
   ]) assert.throws(() => reconcileTrial(log(change)), /^Error: invalid trial$/);
+});
+
+test('a worker check without a response cannot count as a displayed check', () => {
+  const check = '3'.repeat(64);
+  const log = fixture(rows => {
+    rows.at(-1).core.checks = {[a]:check};
+    rows.splice(-1, 0, {phase:'checked', sample:a, elapsed_ms:22, backend:'isolated_core', digest:check});
+  });
+  assert.throws(() => reconcileTrial(log, {[a]:{...seen[a], check_digest:check}}), /^Error: invalid observation$/);
+  const result = reconcileTrial(log, seen);
+  assert.equal(result.checked, 1);
+  assert.equal(result.checks_offered, 0);
+  assert.equal(result.checks_displayed, 0);
+  assert.equal(result.samples[a].accepted_to_check_offer_ms, null);
+});
+
+test('same-millisecond fallback uses event order, not a guessed display time', () => {
+  const check = '3'.repeat(64);
+  const log = (change = () => {}) => fixture(rows => {
+    rows.at(-1).core.checks = {[b]:check};
+    rows.splice(3, 1);
+    const event = {sample:b, elapsed_ms:18, backend:'isolated_core', digest:check};
+    rows.splice(4, 0, {...event, phase:'checked'});
+    rows.splice(6, 0, {...event, phase:'check_offered'});
+    change(rows);
+  });
+  const observed = {...seen[b], check_digest:check};
+  const result = reconcileTrial(log(), {[b]:{...observed, check_display_ms:8}});
+  assert.equal(result.checks_offered, 1);
+  assert.equal(result.checks_displayed, 1);
+  assert.equal(result.samples[b].first_offer, 'after_check');
+  assert.equal(result.samples[b].accepted_to_check_offer_ms, 6);
+  assert.equal(result.samples[b].check_processing_ms, null);
+  assert.equal(result.samples[b].check_display_ms, 8);
+  assert.equal(result.samples[b].display_ms, null);
+  assert.equal(result.samples[a].check_displayed, false);
+  assert.equal(result.pending, 2);
+  for (const observation of [{...observed, check_display_ms:5}, {...seen[b], check_display_ms:8}]) {
+    assert.throws(() => reconcileTrial(log(), {[b]:observation}), /^Error: invalid observation$/);
+  }
+  assert.throws(() => reconcileTrial(log(rows => rows.splice(5, 0, rows.splice(6, 1)[0]))), /invalid trial/);
+  assert.throws(() => reconcileTrial(log(rows => rows.splice(6, 0, rows[6]))), /invalid trial/);
+});
+
+test('query timing excludes human wait and deferred reads, preserving measured zero', () => {
+  const check = '3'.repeat(64);
+  const log = (duration, change = () => {}) => fixture(rows => {
+    rows.at(-1).core.checks = {[a]:check};
+    const event = {sample:a, backend:'isolated_core'};
+    rows.splice(-1, 0,
+      {...event, phase:'check_started', elapsed_ms:300000},
+      {...event, phase:'checked', digest:check, elapsed_ms:300000 + duration},
+      {...event, phase:'read', elapsed_ms:301000},
+      {...event, phase:'check_offered', digest:check, elapsed_ms:301001});
+    change(rows);
+  });
+  for (const ms of [0, 17]) {
+    const result = reconcileTrial(log(ms), seen);
+    assert.equal(result.samples[a].check_processing_ms, ms);
+    assert.equal(result.samples[a].accepted_to_check_offer_ms, 300991);
+    assert.equal(result.samples[a].check_displayed, false);
+    assert.equal(result.samples[b].check_processing_ms, null);
+  }
+  for (const change of [
+    rows => rows.splice(-5, 0, rows.at(-5)),
+    rows => rows.splice(-4, 0, {...rows.at(-4), phase:'check_started'}),
+    rows => { rows.at(-5).sample = b; },
+    rows => rows.splice(-4, 2)
+  ]) assert.throws(() => reconcileTrial(log(17, change)), /^Error: invalid trial$/);
 });
 
 test('a read is not a display, measured zero is not missing, and one observation never credits its peer', () => {

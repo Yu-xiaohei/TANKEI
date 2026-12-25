@@ -435,13 +435,14 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
 // There is no user-supplied task selector. The original conversation owns the lookup.
 async function recheck(c, body, wait, start, verification) {
   try {
+    c.trial.record(c, 'check_started');
     const {place, check} = await c.trial.core.query(c.sample, c.binding);
     if (c.trial.expired() || c.closed) return {status:410, response:{error:'closed'}};
     if (place !== samples.get(c.sample) || typeof check !== 'string' || !/^[0-9a-f]{20}$/.test(check) ||
         check === verification) throw new Error('invalid check');
-    const data = {state:'checked', check};
-    if (!c.offered) data.verification = verification;
-    const text = `${place}，查回码 ${check}` + (data.verification ? `，完成核对码 ${verification}` : '');
+    // A previous read may never have reached the chat. Keep the lookup self-contained.
+    const data = {state:'checked', check, verification};
+    const text = `${place}，查回码 ${check}，完成核对码 ${verification}`;
     c.trial.record(c, 'checked', check);
     append(c, {type:'message', message:{...body.message, role:'user', id:body.id}});
     append(c, {type:'message', message:{id:id(), role:'company', author:{type:'agent'},

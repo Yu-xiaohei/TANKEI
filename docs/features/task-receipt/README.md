@@ -52,4 +52,4 @@
 
 原 [SDK 实验](../../quality/a-09-muse.md#官方-sdk-离线互操作)和[蓝牙发现失败记录](../../quality/a-09-muse.md#发现失败复核)保留作对照，不再是接入前置。
 
-**优先项：[方案 4 · 会话代理](../../quality/a-09-conversations.md)。** 两个虚构委托经远端隔离 Core 反序执行，Muse 主动读取后分别在原聊自动报告正确结果，核对码吻合。两项均保留待确认状态。[只读试点](../../quality/a-09-poppy.md)的诊断标记不能构造 `Origin`、`request_id` 或 `Receipt`；协议事件读取不签收。
+**优先项：[方案 4 · 会话代理](../../quality/a-09-conversations.md)。** 远端隔离 Core 反序执行两个虚构委托。12 月 25 日 20:59 轮 A 自动收到，B 通过原对话 `status` 补取，两边手动查回均成功。两项均待确认。[后续试点修复](../../quality/a-09-conversations.md#查回响应与展示分账)让查回始终附上原完成码和新查回码，不以先前事件已被读取推断用户已看到。诊断标记不能构造 `Origin`、`request_id` 或 `Receipt`。
