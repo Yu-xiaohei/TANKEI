@@ -12,7 +12,7 @@
 | <a id="a02"></a>A02 | [A-05](index.html#A-05) | **重启恢复**：三处中断均可补取，重复回执不导致二次操作。不是 A-02 界面确认 | 核心服务 | 用例复核 | [A-04](index.html#A-04)、[INT-03](integration.md#int-03) | [已通过 · v0.1.0.0-alpha005.1.1223](../quality/a-05-recovery.md) |
 | <a id="a03"></a>A03 | [A-06](index.html#A-06) | **身份与会话隔离**：跨会话、伪造来源、过期确认和外部越权请求全部拒绝 | 权限治理 | 用例复核 | [A-04](index.html#A-04)、[INT-04](integration.md#int-04) | [已通过 · v0.1.0.0-alpha006.1.1223](../quality/a-06-permissions.md) |
 | <a id="a04"></a>A04 | [A-07](index.html#A-07) | **预算与未决费用**：并发不超支，未知费用不释放，整夜空闲无付费调用 | 权限治理 | 用例复核 | [A-04](index.html#A-04)、[INT-05](integration.md#int-05) | [已通过 · v0.1.0.0-alpha007.1.1223](../quality/a-07-budget.md) |
-| <a id="b01"></a>B01 | [A-09](index.html#A-09) | **真实 Muse 会话**：两个原会话分别取得自己的唯一结果，延迟与费用可核对 | 连接适配 | 用例复核 | [A-08](index.html#A-08)、[INT-07](integration.md#int-07) | 待前置 |
+| <a id="b01"></a>B01 | [A-09](index.html#A-09) | **真实 Muse 会话**：两个原会话分别取得自己的唯一结果，不串聊，实际展示延迟可核对。虚构任务的 Muse 逐笔费用仅作观察项 | 连接适配 | 用例复核 | [A-08](index.html#A-08)、[INT-07](integration.md#int-07) | 待前置 |
 | <a id="b02"></a>B02 | [A-10](index.html#A-10) | **恢复与主动提醒**：环境变化后不丢失、不串线；手动查询与主动送达须分别通过 | 连接适配 | 用例复核 | [A-09](index.html#A-09)、[INT-08](integration.md#int-08)、[INT-09](integration.md#int-09) | 待前置 |
 | <a id="c01"></a>C01 | [A-08](index.html#A-08) | **测试工具优先**：本地地图工具有来源和时间，手机前台申请为零；不代表真实渠道可用 | 任务执行 | 用例复核 | [A-05](index.html#A-05)、[A-06](index.html#A-06)、[A-07](index.html#A-07)、[INT-06](integration.md#int-06) | [已通过 · v0.1.0.0-alpha008.1.1223](../quality/a-08-execution.md) |
 | <a id="c02"></a>C02 | [A-14](index.html#A-14) | **双网络真机计算器**：两种网络各两组实际输入，零截图，控件回读与 Muse 原会话回执一致 | 集成验证 | 用例复核 | [A-10](index.html#A-10)、[A-13](index.html#A-13)、[INT-13](integration.md#int-13) | 待前置 |
