@@ -8,9 +8,8 @@ function fail() {
 }
 
 const [origin, socketPath, mode, ...extra] = process.argv.slice(2);
-const rehearsal = mode === '--paired-core';
-if (!origin || !socketPath || extra.length || (rehearsal ? origin !== 'https://service.example.invalid' :
-    ![undefined, '--conversations', '--paired'].includes(mode))) {
+const target = mode === '--paired-core' ? 'private' : mode === '--paired-core-live' ? 'live' : null;
+if (!origin || !socketPath || extra.length || (!target && ![undefined, '--conversations', '--paired'].includes(mode))) {
   fail();
 } else {
   let core;
@@ -55,18 +54,21 @@ if (!origin || !socketPath || extra.length || (rehearsal ? origin !== 'https://s
         if (mode) setTimeout(() => server.closeAllConnections(), 250).unref();
       } else finish();
     };
-    const create = mode ? (await import('./conversations.mjs')).createConversationTrial : createSocketTrial;
-    if (rehearsal) core = await (await import('./sample-core.mjs')).openSampleCore();
-    const handle = create({
+    const options = {
       origin,
       clientId:MUSE_AGENT,
       jwks:{keys},
       socketPath,
-      paired:mode === '--paired' || rehearsal,
-      core,
       report:event => process.stdout.write(`${JSON.stringify(event)}\n`),
       stop
-    });
+    };
+    let handle;
+    if (!mode) handle = createSocketTrial(options);
+    else {
+      const {createConversationTrial, openPairedCoreTrial} = await import('./conversations.mjs');
+      if (target) ({handle, core} = await openPairedCoreTrial(options, target));
+      else handle = createConversationTrial({...options, paired:mode === '--paired'});
+    }
     server.on('request', (req, res) => {
       handle(req, res).catch(() => {
         res.destroy();

@@ -155,6 +155,46 @@ test('paired Core: the worker cannot attach to a single-sample or public trial',
   }
 });
 
+test('paired Core: the live launcher accepts only the fixed Linux Muse target', async () => {
+  const config = {origin:'https://dev.tankei.yunobase.com', clientId:probe.MUSE_AGENT,
+    socketPath:'/run/tankei-muse-poppy/trial.sock'};
+  assert.equal(typeof conversations.openPairedCoreTrial, 'function');
+  assert.equal(conversations.trialTarget(config), process.platform === 'linux' ? 'live' : null);
+  for (const mismatch of [{origin}, {clientId}, {socketPath:'./tmp_tankei_trial.sock'},
+    {origin:'http://dev.tankei.yunobase.com'}, {origin:'https://tankei.yunobase.com'}]) {
+    assert.equal(conversations.trialTarget({...config, ...mismatch}), null);
+  }
+  const local = {origin, clientId:probe.MUSE_AGENT, socketPath:process.platform === 'win32'
+    ? `\\\\.\\pipe\\tmp_tankei_${id()}` : `./tmp_tankei_${id()}.sock`};
+  assert.equal(conversations.trialTarget(local), 'private');
+  const options = {jwks:(await syntheticAgent()).jwks, report() {}, stop() {}};
+  for (const [target, mode] of [[local, 'live'], [config, 'private'], [config, 'other'],
+    [{...local, core:{}}, 'private'], [{...config, dispatch() {}}, 'live']]) {
+    await assert.rejects(conversations.openPairedCoreTrial({...target, ...options}, mode), /invalid Core trial/);
+  }
+});
+
+test('paired Core: report the commit interval and distinguish worker results from timer samples', async t => {
+  const {send, reports, advance} = await conversationLab(t, true, {
+    async submit() { advance(17); },
+    async finish(sample) {
+      return {place:sample === 'sample-a' ? '样例地点 A' : '样例地点 B',
+        verification:randomBytes(10).toString('hex')};
+    }
+  });
+  t.mock.timers.enable({apis:['setTimeout']});
+  const left = await send(base + '?wait=1', sample('sample-a'));
+  await send(base + '?wait=1', sample('sample-b'));
+  t.mock.timers.tick(180000);
+  await send(`${base}/${left.body.conversation_id}/events?cursor=${left.body.cursor}`);
+  const log = reports.filter(r => r.sample === 'sample-a');
+  assert.deepEqual(log.map(r => r.phase), ['accepted', 'completed', 'read', 'offered']);
+  assert.equal(log[0].commit_ms, 17);
+  assert.ok(log.every(r => r.backend === 'isolated_core'));
+  assert.equal(log[1].digest, log[3].digest);
+  assert.match(log[1].digest, /^[a-f0-9]{64}$/);
+});
+
 test('paired Core: expiry during submission cannot publish a late acceptance', async t => {
   const gate = Promise.withResolvers(), entered = Promise.withResolvers();
   const {send, advance, reports, stops} = await conversationLab(t, true, {

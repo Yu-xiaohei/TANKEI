@@ -15,10 +15,10 @@
 | `tests/test_core_muse.py` | 长期测试，A-09 合成双会话映射、原会话手动收件、回执失败及去重，实际回环 HTTP 与隔离库 | [分项复现](quality/a-09-muse.md#复现) | 随会话接口、接收和回执契约保留 |
 | `tests/test_core_muse_probe.py` | 长期测试，A-09 两路侧聊合成事件、标识冲突、撤权、限时与关闭；不加载设备 SDK | [分项复现](quality/a-09-muse.md#复现) | 随只读检查与侧聊接口保留 |
 | `tests/test_muse_cloud.py`、`scripts/muse_cloud.py` | A-09 方案 C 独立 HTTPS 实验与专项测试，真实回环 TLS、一次性 PostgreSQL、虚构样例 | [运行条件与命令](quality/a-09-muse.md#方案-c-隔离验证) | 云端接入验证和回归期间保留，不挂载产品接口 |
-| `tests/test_muse_poppy.mjs`、`tests/test_muse_poppy_trial.mjs`、`scripts/muse-poppy/` | A-09 回环 HTTPS、官方测试代理互操作，以及真实试点启动前的签名、四次读取、30 分钟和关闭边界；启动器不接 Core 或业务数据 | [定版材料及复现](quality/a-09-poppy.md#复现) | 独立专项保留，不进 Core 或默认离线自检；依赖可按锁文件重建；公网试点仍须另过共用主机准入 |
+| `tests/test_muse_poppy.mjs`、`tests/test_muse_poppy_trial.mjs`、`scripts/muse-poppy/` | A-09 回环 HTTPS、官方测试代理及限时试点；原只读模式不接 Core，双样例模式仅用一次性隔离库 | [定版材料及复现](quality/a-09-poppy.md#复现) | 独立专项保留，不进 Core 或默认离线自检；依赖可按锁文件重建；公网试点仍须另过共用主机准入 |
 | `scripts/muse-poppy/conversations.mjs`、`tests/test_muse_poppy.mjs`、`tests/test_muse_poppy_core.py` | A-09 方案 4 回环对话、断线续读、隔离 Core 反序执行与未签收核对 | [专项命令](quality/a-09-conversations.md#复现) | 随 SELF-11 保留；临时证书、监听和隔离库随测试结束释放；Core 夹具不部署 |
 | `scripts/muse-poppy/sample-core.mjs`、`tests/test_muse_poppy_trial.mjs`、`tests/test_muse_poppy_core.py` | A-09 私有套接字双样例演练，隔离库受理回读、反序执行、关闭与未签收核对 | [隔离 Core 双样例](quality/a-09-conversations.md#隔离-core-双样例) | 仅限短时测试，随 SELF-11 保留；子进程、回环监听和临时库在演练后关闭 |
-| `scripts/muse-poppy/trial.mjs`、`tests/test_muse_poppy_trial.mjs`、`.agent-tmp/tmp_a09_conv_*/` | A-09 限时虚构会话与关闭检查；临时目录为本轮私有预演、路由生成和恢复材料，含工具约定的固定文件名 | [临时模式及证据](quality/a-09-conversations.md#一次性虚构联测)；本机仅运行 `node --test tests/test_muse_poppy_trial.mjs`，临时材料只读复核 | 专项保留；私有材料不入 Git，停用、恢复、审计完成后核对归属再清理；后续试点须另获授权 |
+| `scripts/muse-poppy/trial.mjs`、`tests/test_muse_poppy_trial.mjs`、`.agent-tmp/tmp_a09_conv_*/` | A-09 限时双样例试点、私有预演及撤回；临时目录含部署工具约定的固定文件名 | [同轮联测范围](quality/a-09-conversations.md#原生双聊与隔离-core-同轮联测)；本机仅运行 `node --test tests/test_muse_poppy_trial.mjs`，临时材料只读复核 | 专项保留；私有材料不入 Git，停用、恢复、审计完成后核对归属再清理；严守本人确认范围 |
 | `scripts/muse_sample.py`、`tests/test_muse_sample.py` | A-09 仅合成数据的双样例传输夹具与回环 HTTP 测试，不读 Muse、账户或 Core 数据 | 项目 Python 执行 `python -B -m unittest discover -s tests -p "test_muse_sample.py" -v` | 作为短期接口试点的可复跑边界测试保留；停用方案时由维护人复核是否归档 |
 | `.agent-tmp/tmp_a09_poppy_*/`、`.agent-tmp/tmp_a09_poppytest_*/` | 官方工具临时副本和每次测试的独立目录，内有官方规定的 `.poppy/` 及测试证书 | 仅检查目录是否残留，不复制或打印身份文件 | 前者用完核对路径后清理，后者测试关闭监听后自动清理；异常残留先确认归属 |
 | `.agent-tmp/tmp_a09_tls_*/` | 仅本轮进程使用的本地测试证书目录，自动创建和清除，不进 Git | 只核查有无残留，不展示文件内容 | 正常退出自动移除，中断后确认测试已停止再清理 |

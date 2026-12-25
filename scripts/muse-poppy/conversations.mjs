@@ -154,18 +154,42 @@ export function createConversations({origin, clientId, jwks, dispatch}) {
     socket.localAddress === hostname && socket.localPort === +port && socket.remoteAddress === hostname);
 }
 
-// The disposable Core worker is restricted to the private paired rehearsal.
-export function createConversationTrial({origin, clientId, jwks, socketPath, report, stop, paired = false,
-  core, now = () => performance.now()}) {
+export function trialTarget({origin, clientId, socketPath}) {
   const local = process.platform === 'win32' ? /^\\\\\.\\pipe\\tmp_tankei_[0-9A-Za-z_-]+$/ :
     /^\.\/tmp_tankei_[0-9A-Za-z_-]+\.sock$/;
   const test = origin === 'https://service.example.invalid' &&
     [MUSE_AGENT, 'https://agent.example.invalid/test/agent.json'].includes(clientId) && local.test(socketPath);
   const live = origin === 'https://dev.tankei.yunobase.com' && clientId === MUSE_AGENT &&
     socketPath === '/run/tankei-muse-poppy/trial.sock' && process.platform === 'linux';
-  if (core !== undefined && (!test || !paired || typeof core?.submit !== 'function' ||
+  return live ? 'live' : test ? 'private' : null;
+}
+
+export function createConversationTrial(options) {
+  return boundedTrial(options, false);
+}
+
+// Only this factory may attach a worker to the live socket. It cannot take a caller's executor.
+export async function openPairedCoreTrial(options, target) {
+  if (!['private','live'].includes(target) || target !== trialTarget(options) ||
+      options.clientId !== MUSE_AGENT || !options.jwks?.keys?.length ||
+      Object.keys(options).some(k => !['origin','clientId','socketPath','jwks','stop','report'].includes(k))) {
+    throw new Error('invalid Core trial');
+  }
+  const core = await (await import('./sample-core.mjs')).openSampleCore();
+  try {
+    return {core, handle:boundedTrial({...options, paired:true, core}, target === 'live')};
+  } catch (error) {
+    await core.close();
+    throw error;
+  }
+}
+
+function boundedTrial({origin, clientId, jwks, socketPath, report, stop, paired = false,
+  core, now = () => performance.now()}, allowLiveCore) {
+  const target = trialTarget({origin, clientId, socketPath});
+  if (core !== undefined && ((target !== 'private' && !allowLiveCore) || !paired || typeof core?.submit !== 'function' ||
       typeof core.finish !== 'function')) throw new Error('private paired Core only');
-  if ((!test && !live) || !jwks?.keys?.length || typeof report !== 'function' ||
+  if (!target || !jwks?.keys?.length || typeof report !== 'function' ||
       typeof stop !== 'function') throw new Error('invalid conversation trial');
   const started = now(), timers = new Set(), used = new Set();
   let stopped = false, calls = 0, owner, first;
@@ -178,6 +202,7 @@ export function createConversationTrial({origin, clientId, jwks, socketPath, rep
   }
   const trial = {
     core,
+    now,
     close,
     sampleFor:text => trialSample(text, paired),
     expired() {
@@ -193,8 +218,10 @@ export function createConversationTrial({origin, clientId, jwks, socketPath, rep
       used.add(sample);
       return true;
     },
-    record(c, phase, code) {
+    record(c, phase, code, submittedAt) {
       const entry = {phase, sample:c.sample, elapsed_ms:Math.round(now() - started)};
+      if (core) entry.backend = 'isolated_core';
+      if (submittedAt !== undefined) entry.commit_ms = Math.round(now() - submittedAt);
       if (code) entry.digest = createHash('sha256').update(code).digest('hex');
       report(entry);
     }
@@ -325,19 +352,20 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
         if (!sample) return invalid('sample_text');
         if (!trial.take(owner, sample)) return fail('sample_used', 409);
       }
-      const accept = () => {
+      const accept = submittedAt => {
         if (!c) {
           c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample};
           conversations.set(c.id, c);
         }
-        trial?.record(c, 'accepted');
+        trial?.record(c, 'accepted', undefined, submittedAt);
         receive(c, body, dispatch, sample);
       };
       if (trial?.core) {
         // Reserve the request before waiting for Core. Retries share this exact response.
+        const submittedAt = trial.now();
         const pending = Promise.resolve().then(() => trial.core.submit(sample)).then(() => {
           if (trial.expired()) return {status:410, response:{error:'closed'}};
-          accept();
+          accept(submittedAt);
           return {status:201, response:query.has('wait') ? snapshot(c, start) : {conversation_id:c.id}};
         }).catch(() => {
           trial.close('core_unavailable');
