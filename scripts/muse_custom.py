@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from muse_cloud import SAMPLES, sample_operation
 from tankei_core import receipt
 from tankei_core.config import HOST
-from tankei_core.database import DatabaseError
+from tankei_core.database import DatabaseError, transaction
 
 
 BASE = "/a09-connector/v1/"
@@ -71,6 +71,14 @@ def create_trial(config, window, execute_sample):
                 return 429, {"error": "limit"}
             window.remaining -= 1
             if action == "check":
+                # The shared outer key can outlive either internal sample grant.
+                with transaction(config) as conn:
+                    for sample in SAMPLES:
+                        identity = receipt.identify(conn, ["Bearer " + window.grants[sample]])
+                        if identity != receipt.Identity(window.source, sample):
+                            return receipt.UNAVAILABLE
+                if window.clock() >= window.deadline:
+                    return 410, {"error": "closed"}
                 return 200, {"state": "ready", "mode": "sample-only"}
             sample = "sample-" + side.lower()
             headers = ["Bearer " + window.grants[sample]]
@@ -78,7 +86,8 @@ def create_trial(config, window, execute_sample):
                 # An accepted sample stays spent even if the worker's grant is later revoked.
                 if sample in window.submitted:
                     return 409, {"error": "duplicate"}
-                status, data = sample_operation(config, window.source, headers, "/probe/v1/submit")
+                status, data = sample_operation(config, window.source, headers, "/probe/v1/submit",
+                                                expected_sample=sample)
                 if status == 200:
                     return 409, {"error": "duplicate"}
                 if status != 201 or window.clock() >= window.deadline:
@@ -87,7 +96,8 @@ def create_trial(config, window, execute_sample):
                 background.add_task(finish, data["ticket"], sample)
                 return 202, {"state": "accepted", "sample": side, "ref": _marker(data["ticket"], b"ref")[:24]}
 
-            status, data = sample_operation(config, window.source, headers, "/probe/v1/result")
+            status, data = sample_operation(config, window.source, headers, "/probe/v1/result",
+                                            expected_sample=sample)
             if status != 200 or window.clock() >= window.deadline:
                 return receipt.UNAVAILABLE
             ticket = data.get("ticket")

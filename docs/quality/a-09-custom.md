@@ -24,7 +24,7 @@ result：GET result，只读，同样的样例头，另加 X-Tankei-Ref，值为
 
 | 动作 | 输入 | 成功 | 其他处理 |
 |---|---|---|---|
-| `check` | 仅连接授权 | `200`，`ready`、`sample-only` | 只测接通，任务数不变 |
+| `check` | 仅连接授权 | `200`，`ready`、`sample-only` | 只读，不建任务。A-10 隔离适配器同时核对 A、B 当前配对，任一不可用返回 `503`；就绪不能证明发生过重连 |
 | `submit` | 样例 A 或 B，每轮各一笔 | `202`，`accepted`、`sample`、`ref` | 已受理但不代表完成。重复 `409`，不返回旧编号；超时或状态未知不重投 |
 | `result` | 原样例和该次 `ref` | `200`，`pending` 或 `completed`；仅完成后含 `place` 和 `verification` | 不匹配 `404`；撤权、执行或回读异常 `503`；不补跑、不签收 |
 

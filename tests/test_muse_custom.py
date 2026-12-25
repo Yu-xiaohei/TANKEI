@@ -162,6 +162,45 @@ class CustomTest(unittest.TestCase):
             self.assertEqual(self.request("check")[0], 200)
         self.assertEqual(self.request("submit", "A")[0], 429)
 
+    def test_reconnect_before_first_read_preserves_the_original_task(self):
+        ref = self.submit("A")
+        self.assertTrue(self.finished["A"].wait(6))
+        self.servers.close()
+        with self.assertRaises(ConnectionRefusedError):
+            self.request("result", "A", ref)
+        self.start_adapter()
+        self.assertEqual(self.request("check")[0], 200)
+        status, result = self.request("result", "A", ref)
+        self.assertEqual((status, result["state"], result["place"]), (200, "completed", "样例地点 A"))
+        self.assertEqual(self.request("result", "A", ref), (status, result))
+        self.assertEqual(self.request("submit", "A"), (409, {"error": "duplicate"}))
+        self.assertEqual(self.calls, ["sample-a"])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM tankei.acknowledgements").fetchone(), (0,))
+
+    def test_reconnect_check_tracks_a_frozen_sample_until_restored(self):
+        ref = self.submit("B")
+        self.assertTrue(self.finished["B"].wait(6))
+        freeze = "UPDATE tankei.connections SET frozen=%s WHERE source=%s AND thread_ref='sample-b'"
+        self.db.execute(freeze, (True, self.window.source))
+        self.start_adapter()
+        self.assertEqual(self.request("check"), (503, {"error": "unavailable"}))
+        self.assertEqual(self.request("result", "B", ref), (503, {"error": "unavailable"}))
+        self.db.execute(freeze, (False, self.window.source))
+        self.assertEqual(self.request("check")[0], 200)
+        self.assertEqual(self.request("result", "B", ref)[1]["place"], "样例地点 B")
+        self.assertEqual(self.calls, ["sample-b"])
+
+    def test_reconnect_rejects_mispaired_slots_before_task_creation(self):
+        self.window.grants["sample-a"] = self.window.grants["sample-b"]
+        self.start_adapter()
+        self.assertEqual(self.request("check"), (503, {"error": "unavailable"}))
+        self.assertEqual(self.request("submit", "A"), (503, {"error": "unavailable"}))
+        self.assertEqual(self.request("result", "A", "0" * 24), (503, {"error": "unavailable"}))
+        self.assertEqual(self.db.execute(
+            "SELECT count(*) FROM tankei.tasks WHERE source=%s", (self.window.source,)
+        ).fetchone(), (0,))
+        self.assertEqual(self.calls, [])
+
     def test_recreated_adapter_reads_completed_task_without_reexecution(self):
         ref = self.submit("A")
         self.assertTrue(self.finished["A"].wait(6))

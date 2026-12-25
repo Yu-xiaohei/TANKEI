@@ -15,7 +15,7 @@ from tankei_core.database import DatabaseError, transaction
 SAMPLES = {"sample-a": "样例地点 A", "sample-b": "样例地点 B"}
 
 
-def sample_operation(config, source, headers, path):
+def sample_operation(config, source, headers, path, *, expected_sample=None):
     # A grant selects a synthetic test slot, never a Muse chat or a user.
     with transaction(config) as conn:
         identity = receipt.identify(conn, headers)
@@ -26,7 +26,7 @@ def sample_operation(config, source, headers, path):
                 return receipt.DENIED
             # A fresh transport marker, never stored or accepted as a lookup key.
             return 200, {"state": "echo", "probe_id": str(uuid4())}
-        if identity.thread_ref not in SAMPLES:
+        if identity.thread_ref not in SAMPLES or (expected_sample is not None and identity.thread_ref != expected_sample):
             return receipt.DENIED
         sample = identity.thread_ref
         if path == "/probe/v1/result":
