@@ -121,17 +121,38 @@ test('paired Core: failed submission never advertises acceptance or retries', as
   assert.equal((await send(base, request)).status, 410);
 });
 
+test('paired Core: same protocol owner receives a distinct Core binding per message', async t => {
+  const submitted = [];
+  const core = {
+    async submit(sampleName, binding) {
+      submitted.push([sampleName, binding]);
+    },
+    async finish() {
+      return {place:'样例地点 A', verification:randomBytes(10).toString('hex')};
+    }
+  };
+  const {send} = await conversationLab(t, true, core);
+  const first = await send(base + '?wait=1', sample('sample-a'));
+  assert.equal(first.status, 201, JSON.stringify(first));
+  const second = await send(base + '?wait=1', sample('sample-b'));
+  assert.equal(second.status, 201, JSON.stringify(second));
+  assert.deepEqual(submitted.map(([name]) => name), ['sample-a','sample-b']);
+  assert.match(submitted[0][1], /^[a-f0-9]{64}$/);
+  assert.match(submitted[1][1], /^[a-f0-9]{64}$/);
+  assert.notEqual(submitted[0][1], submitted[1][1]);
+});
+
 test('paired Core: verify an empty worker and report only the failing stage and stored count',
   {skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:90000}, async t => {
     const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
     const events = [];
     const core = await openSampleCore(entry => events.push(entry));
     t.after(() => core.close().catch(() => {}));
-    await core.submit('sample-b');
+    await core.submit('sample-b', 'a'.repeat(64));
     assert.deepEqual(events, []);
     // This exercises the private pipe only. The HTTP layer rejects duplicates before this point.
-    await assert.rejects(core.submit('sample-b'), /disposable Core unavailable/);
-    await assert.rejects(core.submit('sample-a'), /disposable Core unavailable/);
+    await assert.rejects(core.submit('sample-b', 'a'.repeat(64)), /disposable Core unavailable/);
+    await assert.rejects(core.submit('sample-a', 'b'.repeat(64)), /disposable Core unavailable/);
     await assert.rejects(core.close(), /disposable Core unavailable/);
     assert.deepEqual(events, [{phase:'core_error', action:'submit', sample:'sample-b',
       stage:'command', tasks:1, backend:'isolated_core'}]);

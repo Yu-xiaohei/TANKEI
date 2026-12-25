@@ -85,11 +85,13 @@
 
 [代理处理器](../../scripts/muse-poppy/conversations.mjs)的 `createConversations` 仅接受同一回环 HTTPS 端口和预登记测试身份，不自启监听。复用[原探针](../../scripts/muse-poppy/probe.mjs)的请求验证，将方法和路径绑定到实际操作。旧只读试点入口仍只允许原 GET。下述独立临时模式不向外暴露回环实验或 Core。未增加第三方包或产品路由。
 
-会话按代理和用户归属，请求号在该归属内跨路径去重。`sid` 不作聊天号；消息内容不决定收件人。只把 `sample-a`、`sample-b` 交给测试适配器，其他文本不执行。请求体至多 16 KiB，每实例至多保留 64 条已接受请求，每个对话最多 8 条等待读取；长轮询至多 5 秒，事件流至多 8 秒。只验证无业务登录的消息子集，不提供人工接管、直接对话、扩展和生产级存储。
+会话按代理和用户归属，请求号在该归属内跨路径去重。`sid` 不作聊天号；消息内容不决定收件人。接入隔离 Core 时，服务为每个 `owner + request_id` 生成一次性 HMAC 绑定，只把绑定摘要和样例名传入受限工作进程；Core 的 `Origin.thread_ref` 不再使用随机值。相同协议身份下两条消息也必须是不同绑定，提交和完成命令都回显并核对同一绑定。绑定是 TANKEI 进程内的能力标识，**不是 Muse 原生聊天证明**，不能解除平台身份前置。只把 `sample-a`、`sample-b` 交给测试适配器，其他文本不执行。请求体至多 16 KiB，每实例至多保留 64 条已接受请求，每个对话最多 8 条等待读取；长轮询至多 5 秒，事件流至多 8 秒。只验证无业务登录的消息子集，不提供人工接管、直接对话、扩展和生产级存储。
 
 [隔离适配器](../../tests/test_muse_poppy_core.py)由 [Node 专项](../../tests/test_muse_poppy.mjs)显式启动。`009.3` 由夹具独立生成两个 `Origin` 和配对，协议对话号只关联回复，不作授权。走 `MuseConnector.submit`、一次性测试批准、`execute` 和 `prepare`，只把对应样例的地点交还测试代理。串行反序是测试安排，不是生产调度策略。
 
 `009.3` 复测：两次错聊取件均报 `origin`；HTTPS 客户端读完两份结果后，`confirm_saved` 两次均报 `unconfirmed`，各原收件箱仍留一条事件，确认表为零。共两次本地工具执行、零手机请求。此处不模拟成功回执，独立收件后的确认另见 [Core 专项](a-09-muse.md#0093-分步取件)。
+
+2026-12-25 · A-09 应用层绑定加固：新增同一 Poppy owner 下 A/B 委托使用不同 64 位 HMAC 绑定的失败测试；绑定随提交和完成命令往返核对，错误或缺失即停止。Windows Node Poppy/Core 专项 56/61 通过、5 项限 Linux；VPS Linux Core 专项 12/12 通过。此前真实联测的两项结果仍有效，但本改动尚未重新接通 Muse，不把它计作新的 `INT-07` 通过。
 
 依据：[Poppy 1.0 定版规范](https://github.com/personal-agent-protocol/personal-agent-protocol/blob/1eef4ecc98c8f6e3b7199e644a1dc8e9a95c293e/content/versions/1.0/spec.mdx) 第 8.2 至 8.7 节。`working` 表示正在组织当前回复，不能拿它表示耗时业务一直在执行。回完受理后为 `false`，完成结果另写消息。第 9 节的 `tasks.endpoint` 用于说明任务覆盖、技能或反馈，不提供原聊天投递。
 

@@ -1,5 +1,5 @@
 // SELF-11: the lab and the bounded socket trial never authenticate a native chat.
-import {createHash, randomBytes} from 'node:crypto';
+import {createHash, createHmac, randomBytes} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {MAX_TRIAL_MS, MUSE_AGENT, sessionVerifier} from './probe.mjs';
 
@@ -191,7 +191,7 @@ function boundedTrial({origin, clientId, jwks, socketPath, report, stop, paired 
       typeof core.finish !== 'function')) throw new Error('private paired Core only');
   if (!target || !jwks?.keys?.length || typeof report !== 'function' ||
       typeof stop !== 'function') throw new Error('invalid conversation trial');
-  const started = now(), timers = new Set(), used = new Set();
+  const started = now(), timers = new Set(), used = new Set(), bindingKey = randomBytes(32);
   let stopped = false, calls = 0, owner, first;
   function close(reason) {
     if (stopped) return;
@@ -211,6 +211,9 @@ function boundedTrial({origin, clientId, jwks, socketPath, report, stop, paired 
       return stopped;
     },
     allow() { return ++calls <= 128; },
+    binding(ownerValue, requestId) {
+      return createHmac('sha256', bindingKey).update(JSON.stringify([ownerValue, requestId])).digest('hex');
+    },
     matches(value) { return !owner || value === owner; },
     take(value, sample) {
       if (used.has(sample) || !this.matches(value)) return false;
@@ -233,7 +236,7 @@ function boundedTrial({origin, clientId, jwks, socketPath, report, stop, paired 
         timers.delete(timer);
         if (trial.expired() || conversation.closed) return;
         if (!core) return resolve(samples.get(sample));
-        Promise.resolve().then(() => core.finish(sample)).then(resolve, reject);
+        Promise.resolve().then(() => core.finish(sample, conversation.binding)).then(resolve, reject);
       }, delay);
       timer.unref?.();
       timers.add(timer);
@@ -352,9 +355,10 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
         if (!sample) return invalid('sample_text');
         if (!trial.take(owner, sample)) return fail('sample_used', 409);
       }
+      let binding;
       const accept = submittedAt => {
         if (!c) {
-          c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample};
+          c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample, binding};
           conversations.set(c.id, c);
         }
         trial?.record(c, 'accepted', undefined, submittedAt);
@@ -363,7 +367,8 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
       if (trial?.core) {
         // Reserve the request before waiting for Core. Retries share this exact response.
         const submittedAt = trial.now();
-        const pending = Promise.resolve().then(() => trial.core.submit(sample)).then(() => {
+        binding = trial.binding(owner, body.id);
+        const pending = Promise.resolve().then(() => trial.core.submit(sample, binding)).then(() => {
           if (trial.expired()) return {status:410, response:{error:'closed'}};
           accept(submittedAt);
           return {status:201, response:query.has('wait') ? snapshot(c, start) : {conversation_id:c.id}};

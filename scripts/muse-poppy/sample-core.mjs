@@ -9,6 +9,7 @@ const cwd = join(root, 'services/core');
 const python = join(cwd, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
 const stages = new Set(['startup','command','pair','submit','readback','execute','prepare','audit']);
+const isBinding = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
 export async function openSampleCore(report = () => {}) {
   const child = spawn(python, ['-B', join(root, 'tests/test_muse_poppy_core.py'), '--paired'],
@@ -58,14 +59,16 @@ export async function openSampleCore(report = () => {}) {
   }
 
   // One outstanding command per pipe. No protocol IDs, goals or HTTP fields cross this boundary.
-  function command(action, sample) {
-    if (closing || !['sample-a','sample-b'].includes(sample)) return Promise.reject(unavailable());
+  function command(action, sample, binding) {
+    if (closing || !['sample-a','sample-b'].includes(sample) || !isBinding(binding)) {
+      return Promise.reject(unavailable());
+    }
     const result = tail.then(async () => {
       if (failed || !child.stdin.writable) throw unavailable();
-      child.stdin.write(`${action} ${sample}\n`);
+      child.stdin.write(`${action} ${sample} ${binding}\n`);
       const response = await read(12000, action, sample);
-      if (action === 'submit' && response.queued === sample) return;
-      if (action === 'finish' && response.sample === sample) {
+      if (action === 'submit' && response.queued === sample && response.binding === binding) return;
+      if (action === 'finish' && response.sample === sample && response.binding === binding) {
         return {place:response.place, verification:response.verification};
       }
       throw unavailable();
@@ -74,8 +77,8 @@ export async function openSampleCore(report = () => {}) {
     return result;
   }
   return {
-    submit:sample => command('submit', sample),
-    finish:sample => command('finish', sample),
+    submit:(sample, binding) => command('submit', sample, binding),
+    finish:(sample, binding) => command('finish', sample, binding),
     close() {
       return closing ??= tail.then(async () => {
         if (child.stdin.writable) child.stdin.end();

@@ -16,6 +16,12 @@ def emit(**fields):
     print(json.dumps(fields, ensure_ascii=True), flush=True)
 
 
+def binding(value):
+    if not re.fullmatch(r"[a-f0-9]{64}", value):
+        raise AssertionError("Unexpected Core binding")
+    return value
+
+
 @contextmanager
 def diagnostics(paired, db):
     # Inspect the disposable database before teardown. Never forward exception text.
@@ -36,9 +42,9 @@ def scheduled(queue, paired):
     if not paired:
         yield from reversed(queue)
         return
-    pending = {f"finish {entry[3]['sample']}\n": entry for entry in queue}
+    pending = {f"finish {entry[3]['sample']} {entry[3]['binding']}\n": entry for entry in queue}
     while pending:
-        command = sys.stdin.readline(32)
+        command = sys.stdin.readline(128)
         if not command:
             return
         if len(queue) != 2 or command not in pending:
@@ -68,12 +74,13 @@ def run(paired):
             if paired:
                 if not line:
                     break
-                if line not in ("submit sample-a\n", "submit sample-b\n"):
+                match = re.fullmatch(r"submit (sample-[ab]) ([a-f0-9]{64})\n", line)
+                if not match:
                     raise AssertionError("Unexpected test command")
-                sample = line[7:-1]
+                sample = match[1]
                 if any(old["sample"] == sample for _, _, _, old in queue):
                     raise AssertionError("Duplicate sample")
-                job = {"sample": sample, "requestId": uuid4().hex}
+                job = {"sample": sample, "requestId": uuid4().hex, "binding": binding(match[2])}
             else:
                 job = json.loads(line)
                 sample = expected
@@ -82,9 +89,10 @@ def run(paired):
                         or any(job["conversationId"] == old["conversationId"] for _, _, _, old in queue)
                         or job["requestId"] != sample[-1]):
                     raise AssertionError("Unexpected test input")
+                job["binding"] = hashlib.sha256(job["conversationId"].encode()).hexdigest()
             # The fixture owns both identities. A Poppy ID only correlates the response.
             check.stage = "pair"
-            origin = Origin(source, uuid4().hex)
+            origin = Origin(source, job["binding"])
             chat = Chat(origin)
             token = pair(db, source, origin.thread_ref)
             connector = MuseConnector(port, token, origin)
@@ -96,7 +104,8 @@ def run(paired):
                     or task["thread_ref"] != origin.thread_ref or task["revision"] != 1):
                 raise AssertionError("Core did not persist this submission")
             queue.append((chat, connector, task_id, job))
-            emit(queued=sample if paired else job["conversationId"])
+            emit(queued=sample if paired else job["conversationId"],
+                 **({"binding":job["binding"]} if paired else {}))
 
         calls = phones = wrong_origin = 0
         check.stage = "command"
@@ -126,7 +135,7 @@ def run(paired):
             if paired:
                 proof = secrets.token_hex(10)
                 digests[job["sample"]] = hashlib.sha256(proof.encode()).hexdigest()
-                emit(sample=job["sample"], place=result["place"], verification=proof)
+                emit(sample=job["sample"], binding=job["binding"], place=result["place"], verification=proof)
             else:
                 emit(conversationId=job["conversationId"], requestId=job["requestId"], place=result["place"])
             check.stage = "command"
