@@ -8,7 +8,9 @@ function fail() {
 }
 
 const [origin, socketPath, mode, ...extra] = process.argv.slice(2);
-const target = mode === '--paired-core' ? 'private' : mode === '--paired-core-live' ? 'live' : null;
+const manual = ['--paired-core-query','--paired-core-query-live'].includes(mode);
+const target = ['--paired-core','--paired-core-query'].includes(mode) ? 'private' :
+  ['--paired-core-live','--paired-core-query-live'].includes(mode) ? 'live' : null;
 if (!origin || !socketPath || extra.length || (!target && ![undefined, '--conversations', '--paired'].includes(mode))) {
   fail();
 } else {
@@ -66,7 +68,7 @@ if (!origin || !socketPath || extra.length || (!target && ![undefined, '--conver
     if (!mode) handle = createSocketTrial(options);
     else {
       const {createConversationTrial, openPairedCoreTrial} = await import('./conversations.mjs');
-      if (target) ({handle, core} = await openPairedCoreTrial(options, target));
+      if (target) ({handle, core} = await openPairedCoreTrial(options, target, manual));
       else handle = createConversationTrial({...options, paired:mode === '--paired'});
     }
     server.on('request', (req, res) => {

@@ -68,8 +68,11 @@ export async function openSampleCore(report = () => {}) {
       child.stdin.write(`${action} ${sample} ${binding}\n`);
       const response = await read(12000, action, sample);
       if (action === 'submit' && response.queued === sample && response.binding === binding) return;
-      if (action === 'finish' && response.sample === sample && response.binding === binding) {
-        return {place:response.place, verification:response.verification};
+      if (action !== 'submit' && response.sample === sample && response.binding === binding) {
+        const field = action === 'query' ? 'check' : 'verification';
+        if (typeof response[field] === 'string' && /^[0-9a-f]{20}$/.test(response[field])) {
+          return {place:response.place, [field]:response[field]};
+        }
       }
       throw unavailable();
     });
@@ -79,6 +82,7 @@ export async function openSampleCore(report = () => {}) {
   return {
     submit:(sample, binding) => command('submit', sample, binding),
     finish:(sample, binding) => command('finish', sample, binding),
+    query:(sample, binding) => command('query', sample, binding),
     close() {
       return closing ??= tail.then(async () => {
         if (child.stdin.writable) child.stdin.end();

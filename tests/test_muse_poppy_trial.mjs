@@ -42,14 +42,14 @@ async function syntheticAgent(agentClientId = clientId, agentOrigin = origin) {
 const base = '/poppy/conversations';
 const sample = text => ({id:id(), message:{author:{type:'agent'}, text}});
 
-async function conversationLab(t, paired = false, core) {
+async function conversationLab(t, paired = false, core, manual = false) {
   assert.equal(typeof conversations.createConversationTrial, 'function');
   const agent = await syntheticAgent();
   const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` :
     `./tmp_tankei_${id()}.sock`;
   const sid = id(), reports = [], stops = [];
   let elapsed = 0;
-  const config = {origin, clientId, jwks:agent.jwks, socketPath, paired, core, now:() => elapsed,
+  const config = {origin, clientId, jwks:agent.jwks, socketPath, paired, core, manual, now:() => elapsed,
     report:r => reports.push(r), stop:reason => stops.push(reason)};
   assert.throws(() => conversations.createConversationTrial({...config, socketPath:'8888'}));
   assert.throws(() => conversations.createConversationTrial({...config, origin:'https://example.com'}));
@@ -158,6 +158,23 @@ test('paired Core: verify an empty worker and report only the failing stage and 
       stage:'command', tasks:1, backend:'isolated_core'}]);
   });
 
+for (const action of ['submit', 'finish']) {
+  test(`paired Core: reject sample B with A's binding on ${action}`,
+    {skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:90000}, async t => {
+      const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
+      const events = [];
+      const core = await openSampleCore(entry => events.push(entry));
+      t.after(() => core.close().catch(() => {}));
+      const a = 'a'.repeat(64), b = 'b'.repeat(64);
+      await core.submit('sample-a', a);
+      if (action === 'finish') await core.submit('sample-b', b);
+      await assert.rejects(core[action]('sample-b', a), /disposable Core unavailable/);
+      await assert.rejects(core.close(), /disposable Core unavailable/);
+      assert.deepEqual(events, [{phase:'core_error', action, sample:'sample-b', stage:'command',
+        tasks:action === 'submit' ? 1 : 2, backend:'isolated_core'}]);
+    });
+}
+
 test('paired Core: no timer-generated result on missing proof or execution failure', async t => {
   const finished = [];
   const {send, reports} = await conversationLab(t, true, {
@@ -232,6 +249,108 @@ test('paired Core: report the commit interval and distinguish worker results fro
   assert.match(log[1].digest, /^[a-f0-9]{64}$/);
 });
 
+test('paired Core: an opt-in status query reads each original event once without executing again',
+  {skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:90000}, async t => {
+    const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
+    const core = await openSampleCore();
+    t.after(() => core.close().catch(() => {}));
+    const {send, reports} = await conversationLab(t, true, core, true);
+    t.mock.timers.enable({apis:['setTimeout']});
+    const {body:a} = await send(base + '?wait=1', sample('sample-a'));
+    const {body:b} = await send(base + '?wait=1', sample('sample-b'));
+    const checks = {};
+    for (const [delay, chat, label] of [[120000, b, 'B'], [60000, a, 'A']]) {
+      const path = `${base}/${chat.conversation_id}`;
+      t.mock.timers.tick(delay);
+      const {body:done} = await send(`${path}/events?cursor=${chat.cursor}&wait=2`);
+      const status = sample('status');
+      status.message.as_of_cursor = done.cursor;
+      const query = () => send(`${path}/messages?wait=1&cursor=${done.cursor}`, status);
+      const [first, retry] = await Promise.all([query(), query()]);
+      assert.equal(first.status, 202);
+      assert.deepEqual(first, retry);
+      const response = first.body.events.at(-1).message;
+      assert.equal(response.as_of_request, status.id);
+      assert.equal(response.data.state, 'checked');
+      assert.match(response.data.check, /^[0-9a-f]{20}$/);
+      assert.notEqual(response.data.check, done.events[0].message.data.verification);
+      assert.equal(response.text, `样例地点 ${label}，查回码 ${response.data.check}`);
+      checks[`sample-${label.toLowerCase()}`] = createHash('sha256').update(response.data.check).digest('hex');
+      assert.equal(JSON.stringify(reports).includes(response.data.check), false);
+    }
+    const summary = await core.close();
+    assert.equal(summary.tasks, 2);
+    assert.equal(summary.tool_calls, 2);
+    assert.equal(summary.unconfirmed, 2);
+    assert.equal(summary.pending, 2);
+    assert.deepEqual(summary.checks, checks);
+    assert.deepEqual(reports.filter(r => r.phase === 'checked').map(r => r.digest), Object.values(checks));
+    const {reconcileTrial} = await import('../scripts/muse-reconcile.mjs');
+    const log = ['trial ready', ...reports.map(r => JSON.stringify(r)), JSON.stringify({core:summary}),
+      'trial stopped: sigterm'].join('\n');
+    assert.equal(reconcileTrial(log).checked, 2);
+    assert.equal(reconcileTrial(log).displayed, 0);
+  });
+
+test('paired Core: stop a query closed in flight, including a retry with the same request id', async t => {
+  const started = Promise.withResolvers(), gate = Promise.withResolvers();
+  const {send, reports} = await conversationLab(t, true, {
+    async submit() {},
+    async finish(name) {
+      return {place:`样例地点 ${name.at(-1).toUpperCase()}`, verification:randomBytes(10).toString('hex')};
+    },
+    query() { started.resolve(); return gate.promise; }
+  }, true);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {body:a} = await send(base + '?wait=1', sample('sample-a'));
+  await send(base + '?wait=1', sample('sample-b'));
+  t.mock.timers.tick(180000);
+  const path = `${base}/${a.conversation_id}`;
+  await send(`${path}/events?cursor=${a.cursor}`);
+  const message = sample('status');
+  const query = send(`${path}/messages?wait=1`, message);
+  await Promise.race([started.promise, query]);
+  await send(`${path}/close`, {id:id()});
+  gate.resolve({place:'样例地点 A', check:randomBytes(10).toString('hex')});
+  assert.equal((await query).status, 410);
+  assert.equal((await send(`${path}/messages?wait=1`, message)).status, 409);
+  assert.ok(!reports.some(r => r.phase === 'checked'));
+});
+
+for (const reason of ['disabled', 'early', 'selector', 'other cursor', 'second query', 'other owner', 'closed']) {
+  test(`paired Core: reject status query with ${reason}`, async t => {
+    const reads = [];
+    const core = {
+      async submit() {},
+      async finish(name) {
+        return {place:`样例地点 ${name.at(-1).toUpperCase()}`, verification:randomBytes(10).toString('hex')};
+      },
+      async query(name) {
+        reads.push(name);
+        return {place:'样例地点 A', check:randomBytes(10).toString('hex')};
+      }
+    };
+    const {send} = await conversationLab(t, true, core, reason !== 'disabled');
+    t.mock.timers.enable({apis:['setTimeout']});
+    const {body:a} = await send(base + '?wait=1', sample('sample-a'));
+    const {body:b} = await send(base + '?wait=1', sample('sample-b'));
+    if (reason !== 'early') t.mock.timers.tick(180000);
+    const path = `${base}/${a.conversation_id}`;
+    const result = await send(`${path}/events?cursor=${a.cursor}`);
+    if (reason === 'closed') await send(`${path}/close`, {id:id()});
+    if (reason === 'second query') {
+      assert.equal((await send(`${path}/messages?wait=1`, sample('status'))).status, 202);
+    }
+    const request = sample(reason === 'selector' ? 'status sample-b' : 'status');
+    request.message.as_of_cursor = reason === 'other cursor' ? b.cursor : result.body.cursor;
+    const response = await send(`${path}/messages?wait=1`, request, reason === 'other owner' ? 'other' : 'sample');
+    assert.equal(response.status, reason === 'disabled' ? 405 : reason === 'other owner' ? 404 :
+      ['early', 'closed', 'second query'].includes(reason) ? 409 : 400);
+    assert.deepEqual(reads, reason === 'second query' ? ['sample-a'] : []);
+    assert.equal(response.body.events, undefined);
+  });
+}
+
 test('paired Core: expiry during submission cannot publish a late acceptance', async t => {
   const gate = Promise.withResolvers(), entered = Promise.withResolvers();
   const {send, advance, reports, stops} = await conversationLab(t, true, {
@@ -251,11 +370,13 @@ test('paired Core: closing the later chat before execution does not discard its 
   {skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:90000}, async t => {
     const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
     const core = await openSampleCore();
-    t.after(async () => { await core.close(); });
+    t.after(() => core.close().catch(() => {}));
     const {send, reports} = await conversationLab(t, true, core);
     t.mock.timers.enable({apis:['setTimeout']});
-    const {body:a} = await send(base + '?wait=1', sample('sample-a'));
-    const {body:b} = await send(base + '?wait=1', sample('sample-b'));
+    const {status:left, body:a} = await send(base + '?wait=1', sample('sample-a'));
+    assert.equal(left, 201);
+    const {status:right, body:b} = await send(base + '?wait=1', sample('sample-b'));
+    assert.equal(right, 201);
     assert.equal((await send(`${base}/${b.conversation_id}/close`, {id:id()})).status, 202);
     t.mock.timers.tick(180000);
     const result = await send(`${base}/${a.conversation_id}/events?cursor=${a.cursor}&wait=2`);
@@ -273,7 +394,7 @@ test('paired Core: B then A through the socket, persisted acceptance, reverse re
       'missing disposable Core adapter');
     const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
     const core = await openSampleCore();
-    t.after(async () => { await core.close(); });
+    t.after(() => core.close().catch(() => {}));
     const {send, reports, stops} = await conversationLab(t, true, core);
     t.mock.timers.enable({apis:['setTimeout']});
     const first = sample('sample-b'), second = sample('sample-a');

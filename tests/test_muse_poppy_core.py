@@ -16,12 +16,6 @@ def emit(**fields):
     print(json.dumps(fields, ensure_ascii=True), flush=True)
 
 
-def binding(value):
-    if not re.fullmatch(r"[a-f0-9]{64}", value):
-        raise AssertionError("Unexpected Core binding")
-    return value
-
-
 @contextmanager
 def diagnostics(paired, db):
     # Inspect the disposable database before teardown. Never forward exception text.
@@ -40,16 +34,22 @@ def diagnostics(paired, db):
 
 def scheduled(queue, paired):
     if not paired:
-        yield from reversed(queue)
+        for entry in reversed(queue):
+            yield "finish", entry
         return
-    pending = {f"finish {entry[3]['sample']} {entry[3]['binding']}\n": entry for entry in queue}
+    pending = {("finish", entry[3]["sample"], entry[3]["binding"]): entry for entry in queue}
     while pending:
         command = sys.stdin.readline(128)
         if not command:
             return
-        if len(queue) != 2 or command not in pending:
-            raise AssertionError("Unexpected or duplicate completion")
-        yield pending.pop(command)
+        match = re.fullmatch(r"(finish|query) (sample-[ab]) ([a-f0-9]{64})\n", command)
+        if len(queue) != 2 or not match or match.groups() not in pending:
+            raise AssertionError("Unexpected or duplicate command")
+        action, sample, binding = match.groups()
+        entry = pending.pop(match.groups())
+        if action == "finish":
+            pending["query", sample, binding] = entry
+        yield action, entry
 
 
 def run(paired):
@@ -66,7 +66,7 @@ def run(paired):
             raise AssertionError("Expected an empty, ready Core")
         config = Config.read(app, migration=False)
         source = uuid4().hex
-        queue, digests = [], {}
+        queue, digests, checks = [], {}, {}
         emit(ready=True)
         for expected in ("sample-a", "sample-b"):
             check.stage = "command"
@@ -77,10 +77,10 @@ def run(paired):
                 match = re.fullmatch(r"submit (sample-[ab]) ([a-f0-9]{64})\n", line)
                 if not match:
                     raise AssertionError("Unexpected test command")
-                sample = match[1]
-                if any(old["sample"] == sample for _, _, _, old in queue):
-                    raise AssertionError("Duplicate sample")
-                job = {"sample": sample, "requestId": uuid4().hex, "binding": binding(match[2])}
+                sample, binding = match.groups()
+                if any(old["sample"] == sample or old["binding"] == binding for _, _, _, old in queue):
+                    raise AssertionError("Duplicate sample or binding")
+                job = {"sample": sample, "requestId": uuid4().hex, "binding": binding}
             else:
                 job = json.loads(line)
                 sample = expected
@@ -105,11 +105,22 @@ def run(paired):
                 raise AssertionError("Core did not persist this submission")
             queue.append((chat, connector, task_id, job))
             emit(queued=sample if paired else job["conversationId"],
-                 **({"binding":job["binding"]} if paired else {}))
+                 **({"binding": job["binding"]} if paired else {}))
 
         calls = phones = wrong_origin = 0
         check.stage = "command"
-        for chat, connector, task_id, job in scheduled(queue, paired):
+        for action, (chat, connector, task_id, job) in scheduled(queue, paired):
+            if action == "query":
+                check.stage = "prepare"
+                delivery = connector.prepare(chat, task_id)
+                if delivery is None or delivery != job["original"]:
+                    raise AssertionError("Pending event changed")
+                code = secrets.token_hex(10)
+                checks[job["sample"]] = hashlib.sha256(code.encode()).hexdigest()
+                emit(sample=job["sample"], binding=job["binding"],
+                     place=json.loads(delivery.result)["place"], check=code)
+                check.stage = "command"
+                continue
             check.stage = "execute"
             other, = (entry[0] for entry in queue if entry[0] is not chat)
             outcome = execute_sample(db, config, connector.token, task_id, job["sample"])
@@ -133,6 +144,7 @@ def run(paired):
                     or outcome.tool_calls != 1 or outcome.phone_requests != 0):
                 raise AssertionError("Unexpected tool result")
             if paired:
+                job["original"] = delivery
                 proof = secrets.token_hex(10)
                 digests[job["sample"]] = hashlib.sha256(proof.encode()).hexdigest()
                 emit(sample=job["sample"], binding=job["binding"], place=result["place"], verification=proof)
@@ -159,8 +171,10 @@ def run(paired):
             else:
                 raise AssertionError("Read was accepted as a receipt")
             status, inbox = call(port, connector.token, method="GET", path="/v1/inbox")
+            if status != 200 or not isinstance(inbox.get("items"), list) or len(inbox["items"]) != 1:
+                raise AssertionError(f"Unexpected inbox response (HTTP {status})")
             item, = inbox["items"]
-            if (status != 200 or item["task_id"] != task_id or chat.received
+            if (item["task_id"] != task_id or chat.received
                     or item["thread_ref"] != chat.origin.thread_ref):
                 raise AssertionError("Cannot verify pending receipt")
             pending += len(inbox["items"])
@@ -168,7 +182,8 @@ def run(paired):
             raise AssertionError("An event read must not acknowledge delivery")
         tasks = db.execute("SELECT count(*) FROM tankei.tasks").fetchone()[0]
         emit(pending=pending, tasks=tasks, tool_calls=calls, phone_requests=phones,
-             wrong_origin=wrong_origin, unconfirmed=unconfirmed, **({"digests": digests} if paired else {}))
+             wrong_origin=wrong_origin, unconfirmed=unconfirmed, **({"digests": digests} if paired else {}),
+             **({"checks": checks} if checks else {}))
 
 
 if __name__ == "__main__":

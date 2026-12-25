@@ -107,7 +107,10 @@ function snapshot(c, start) {
 function readEvents(res, c, start, stream, wait) {
   const offered = e => {
     const code = e.message?.role === 'company' && e.message.data?.verification;
-    if (code) c.trial?.record(c, 'offered', code);
+    if (code) {
+      c.offered = e;
+      c.trial?.record(c, 'offered', code);
+    }
   };
   const frame = e => {
     offered(e);
@@ -169,26 +172,30 @@ export function createConversationTrial(options) {
 }
 
 // Only this factory may attach a worker to the live socket. It cannot take a caller's executor.
-export async function openPairedCoreTrial(options, target) {
+export async function openPairedCoreTrial(options, target, manual = false) {
   if (!['private','live'].includes(target) || target !== trialTarget(options) ||
+      typeof manual !== 'boolean' ||
       options.clientId !== MUSE_AGENT || !options.jwks?.keys?.length ||
       Object.keys(options).some(k => !['origin','clientId','socketPath','jwks','stop','report'].includes(k))) {
     throw new Error('invalid Core trial');
   }
   const core = await (await import('./sample-core.mjs')).openSampleCore(options.report);
   try {
-    return {core, handle:boundedTrial({...options, paired:true, core}, target === 'live')};
+    return {core, handle:boundedTrial({...options, paired:true, core, manual}, target === 'live')};
   } catch (error) {
     await core.close();
     throw error;
   }
 }
 
-function boundedTrial({origin, clientId, jwks, socketPath, report, stop, paired = false,
+function boundedTrial({origin, clientId, jwks, socketPath, report, stop, paired = false, manual = false,
   core, now = () => performance.now()}, allowLiveCore) {
   const target = trialTarget({origin, clientId, socketPath});
   if (core !== undefined && ((target !== 'private' && !allowLiveCore) || !paired || typeof core?.submit !== 'function' ||
       typeof core.finish !== 'function')) throw new Error('private paired Core only');
+  if (typeof manual !== 'boolean' || (manual && typeof core?.query !== 'function')) {
+    throw new Error('manual queries require paired Core');
+  }
   if (!target || !jwks?.keys?.length || typeof report !== 'function' ||
       typeof stop !== 'function') throw new Error('invalid conversation trial');
   const started = now(), timers = new Set(), used = new Set(), bindingKey = randomBytes(32);
@@ -202,6 +209,7 @@ function boundedTrial({origin, clientId, jwks, socketPath, report, stop, paired 
   }
   const trial = {
     core,
+    manual,
     now,
     close,
     sampleFor:text => trialSample(text, paired),
@@ -285,7 +293,8 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
     const match = route.exec(pathname);
     if (pathname !== endpoint && !match) return fail('not_found', 404);
     const action = match?.[2] ?? 'start';
-    if (trial && !['start','events','close'].includes(action)) return fail('method', 405);
+    const checking = trial?.manual && action === 'messages';
+    if (trial && !checking && !['start','events','close'].includes(action)) return fail('method', 405);
     if (req.method !== (action === 'events' ? 'GET' : 'POST')) return fail('method', 405);
     if (h['poppy-version']?.length !== 1 || !/^1\.\d+$/.test(req.headers['poppy-version'])) {
       return fail('version_unsupported');
@@ -321,6 +330,7 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
     // Session JWT replay is rejected above. A fresh JWT with the same logical request is a retry.
     const key = `${owner}:${body.id}`;
     const prior = requests.get(key);
+    if (checking && c.closed) return closed();
     if (prior) {
       if (pathname !== prior.pathname || !isDeepStrictEqual(body, prior.body)) {
         return fail('request_id_conflict', 409);
@@ -347,15 +357,25 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
       const m = body.message;
       const sample = trial ? trial.sampleFor(m.text) : m.text;
       if (trial) {
-        if (Object.keys(m).some(k => !['author','text','context'].includes(k)) ||
+        if (Object.keys(m).some(k => !['author','text','context'].includes(k) && !(checking && k === 'as_of_cursor')) ||
             Object.keys(m.author).some(k => k !== 'type') ||
             Object.keys(m.context ?? {}).some(k => !['locale','time_zone','user_available'].includes(k))) {
           return invalid('message_fields');
         }
+        if (checking) {
+          if (m.text !== 'status' || m.author.type !== 'agent') return invalid('query_text');
+          if (!c.offered || c.queried) return fail('query_unavailable', 409);
+          if (m.as_of_cursor !== undefined && m.as_of_cursor !== c.offered.id) return invalid('query_cursor');
+          c.queried = true;
+          const pending = recheck(c, body, query.has('wait'), start);
+          requests.set(key, {pathname, body, pending});
+          const result = await pending;
+          return send(res, result.status, result.response);
+        }
         if (!sample) return invalid('sample_text');
         if (!trial.take(owner, sample)) return fail('sample_used', 409);
       }
-      let binding;
+      const binding = trial?.core ? trial.binding(owner, body.id) : undefined;
       const accept = submittedAt => {
         if (!c) {
           c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample, binding};
@@ -367,7 +387,6 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
       if (trial?.core) {
         // Reserve the request before waiting for Core. Retries share this exact response.
         const submittedAt = trial.now();
-        binding = trial.binding(owner, body.id);
         const pending = Promise.resolve().then(() => trial.core.submit(sample, binding)).then(() => {
           if (trial.expired()) return {status:410, response:{error:'closed'}};
           accept(submittedAt);
@@ -394,4 +413,22 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
     requests.set(key, {pathname, body, status, response});
     return send(res, status, response);
   };
+}
+
+// There is no user-supplied task selector. The original conversation owns the lookup.
+async function recheck(c, body, wait, start) {
+  try {
+    const {place, check} = await c.trial.core.query(c.sample, c.binding);
+    if (c.trial.expired() || c.closed) return {status:410, response:{error:'closed'}};
+    if (place !== samples.get(c.sample) || typeof check !== 'string' || !/^[0-9a-f]{20}$/.test(check) ||
+        check === c.offered.message.data.verification) throw new Error('invalid check');
+    append(c, {type:'message', message:{...body.message, role:'user', id:body.id}});
+    append(c, {type:'message', message:{id:id(), role:'company', author:{type:'agent'},
+      as_of_request:body.id, text:`${place}，查回码 ${check}`, data:{state:'checked', check}}});
+    c.trial.record(c, 'checked', check);
+    return {status:202, response:wait ? snapshot(c, start) : {conversation_id:c.id}};
+  } catch {
+    c.trial.close('core_unavailable');
+    return {status:503, response:{error:'unavailable'}};
+  }
 }

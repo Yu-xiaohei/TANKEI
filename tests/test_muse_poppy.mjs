@@ -229,10 +229,11 @@ async function conversations(t, dispatch) {
     assert.equal(res.statusCode, 200);
     t.after(() => res.destroy());
     const lines = createInterface({input:res})[Symbol.asyncIterator]();
-    return {close:() => res.destroy(), async next() {
+    return {close:() => res.destroy(), async next({allowCleanEnd = false} = {}) {
       const frame = {};
       for (;;) {
         const {done, value} = await lines.next();
+        if (done && allowCleanEnd && res.complete && !Object.keys(frame).length) return null;
         assert.ok(!done, 'unexpected end of stream');
         if (!value) return frame;
         const i = value.indexOf(':');
@@ -393,10 +394,10 @@ test('Poppy Conversations: isolated Core runs B then A; stream and reads never A
     const worker = spawn(python, ['-B', join(root, 'tests/test_muse_poppy_core.py')],
       {cwd:core, stdio:['pipe', 'pipe', 'inherit'], windowsHide:true});
     const exit = once(worker, 'exit');
+    // A failing after-hook would prevent the HTTPS fixture from closing.
     t.after(async () => {
-      worker.stdin.end();
-      const [code] = await exit;
-      assert.equal(code, 0, 'Core fixture failed');
+      if (worker.stdin.writable) worker.stdin.end();
+      await exit;
     });
     const lines = createInterface({input:worker.stdout})[Symbol.asyncIterator]();
     const next = async () => {
@@ -415,7 +416,7 @@ test('Poppy Conversations: isolated Core runs B then A; stream and reads never A
     const left = await send(`${endpoint}?wait=1`, message('a', 'sample-a'), 201);
     assert.deepEqual(await next(), {queued:left.conversation_id});
     assert.deepEqual(await send(endpoint, message('a', 'sample-a'), 201), left);
-    const a = await stream(events(left.conversation_id), left.cursor);
+    let a = await stream(events(left.conversation_id), left.cursor);
     assert.equal((await a.next()).event, 'working');
     const right = await send(`${endpoint}?wait=1`, message('b', 'sample-b'), 201);
     assert.deepEqual(await next(), {queued:right.conversation_id});
@@ -432,7 +433,13 @@ test('Poppy Conversations: isolated Core runs B then A; stream and reads never A
     assert.equal(resultB.events.length, 1);
     assert.equal(resultB.events[0].message.text, '样例地点 B');
     assert.equal(resultB.events[0].message.as_of_request, 'b');
-    const resultA = await a.next();
+    // A clean eight-second stream rotation can precede Core on a busy machine.
+    // Resume only the read, preserving the last cursor and both original submissions.
+    let resultA = await a.next({allowCleanEnd:true});
+    if (resultA === null) {
+      a = await stream(events(left.conversation_id), left.cursor);
+      resultA = await a.next();
+    }
     assert.equal(resultA.data.message.text, '样例地点 A');
     assert.equal(resultA.data.message.as_of_request, 'a');
     a.close();
@@ -444,4 +451,5 @@ test('Poppy Conversations: isolated Core runs B then A; stream and reads never A
     assert.deepEqual(await next(), {
       pending:2, tasks:2, tool_calls:2, phone_requests:0, wrong_origin:2, unconfirmed:2
     });
+    assert.equal((await exit)[0], 0, 'Core fixture failed');
   });
