@@ -155,7 +155,7 @@ function timedPair() {
 test('paired marks measure user-observed intervals separately from service times and ACKs', () => {
   const {log, observed} = timedPair();
   const result = reconcileTrial(log, observed);
-  assert.deepEqual(result.operator, {reverse_lookup:true, samples:{
+  assert.deepEqual(result.operator, {reverse_lookup:true, reverse_marks:true, samples:{
     [a]:{before_lookup:true, first_seen_ms:22, lookup_seen_ms:70, until_lookup_ms:1992,
       submit_mark_gap_ms:8, lookup_mark_gap_ms:20},
     [b]:{before_lookup:false, first_seen_ms:1030, lookup_seen_ms:40, until_lookup_ms:990,
@@ -167,6 +167,49 @@ test('paired marks measure user-observed intervals separately from service times
   assert.equal(result.samples[a].check_processing_ms, 1);
   assert.doesNotMatch(JSON.stringify(result), /[0-9a-f]{64}/);
   assert.equal(reconcileTrial(log, seen).operator, undefined);
+});
+
+test('operator send order is distinct from arrival order and ties are indeterminate', () => {
+  const {log, observed} = timedPair();
+  observed[a].marks.sent = 112;
+  const {operator} = reconcileTrial(log, observed);
+  assert.equal(operator.reverse_marks, false);
+  assert.equal(operator.reverse_lookup, true);
+  observed[a].marks.sent = observed[b].marks.sent;
+  assert.equal(reconcileTrial(log, observed).operator.reverse_marks, null);
+});
+
+test('a repeated submission invalidates only the intervals and order tied to its first send', () => {
+  const {log, observed} = timedPair();
+  observed[a].submission_attempts = 2;
+  const result = reconcileTrial(log, observed);
+  assert.equal(result.operator.reverse_marks, null);
+  assert.equal(result.operator.reverse_lookup, true);
+  assert.equal(result.operator.samples[a].first_seen_ms, null);
+  assert.equal(result.operator.samples[a].until_lookup_ms, null);
+  assert.equal(result.operator.samples[a].submit_mark_gap_ms, null);
+  assert.equal(result.operator.samples[a].lookup_seen_ms, 70);
+  assert.equal(result.operator.samples[b].first_seen_ms, 1030);
+  assert.equal(result.checks_displayed, 2);
+  for (const invalid of [0, 1.1, '2', null]) {
+    observed[a].submission_attempts = invalid;
+    assert.throws(() => reconcileTrial(log, observed), /^Error: invalid observation$/);
+  }
+});
+
+test('new reports gate B on A acceptance and A lookup on the B result', () => {
+  const {log, observed} = timedPair();
+  Object.assign(observed[a].marks, {sent:101, accepted:103});
+  Object.assign(observed[b].marks, {copy:104, accepted:115});
+  assert.equal(reconcileTrial(log, observed).operator.reverse_marks, true);
+  observed[a].marks.accepted = 106;
+  assert.throws(() => reconcileTrial(log, observed), /invalid observation/);
+  observed[a].marks.accepted = 103;
+  observed[b].marks.seen = 2081;
+  assert.throws(() => reconcileTrial(log, observed), /invalid observation/);
+  observed[b].marks.seen = 1140;
+  delete observed[b].marks.accepted;
+  assert.throws(() => reconcileTrial(log, observed), /invalid observation/);
 });
 
 test('paired marks reject missing codes, crossed rounds and impossible shared-clock windows', () => {

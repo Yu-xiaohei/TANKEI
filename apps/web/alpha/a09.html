@@ -37,6 +37,7 @@
   <main>
     <h1>双聊计时</h1>
     <p>虚构任务 · Muse 原会话</p>
+    <label class="ready"><input id="ready" type="checkbox" disabled autocomplete="off">已确认 A、B 均执行完成</label>
     <div class="lanes"></div>
     <footer>
       <div>
@@ -67,7 +68,10 @@
         <button data-mark="copy"><svg aria-hidden="true"><use href="#copy"/></svg>复制委托</button>
         <button data-mark="sent">委托已发</button>
       </div>
-      <button data-mark="auto">已见自动回报</button>
+      <div class="pair">
+        <button data-mark="accepted">已见受理</button>
+        <button data-mark="auto">已见自动回报</button>
+      </div>
       <div class="pair">
         <button data-mark="ask"><svg aria-hidden="true"><use href="#copy"/></svg>复制查回</button>
         <button data-mark="asked">查回已发</button>

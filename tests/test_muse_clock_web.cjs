@@ -26,6 +26,7 @@ async function verify(browser) {
   const step = ms => page.clock.fastForward(ms);
   const copied = () => page.evaluate(() => window.copied);
   const report = page.locator('#report');
+  const ready = page.getByRole('checkbox', {name:'已确认 A、B 均执行完成'});
   const checkWidth = async () => assert.equal(await page.evaluate(() =>
     document.documentElement.scrollWidth <= innerWidth &&
     [...document.querySelectorAll('button:not([hidden])')].every(b => b.scrollWidth <= b.clientWidth + 1)), true);
@@ -39,10 +40,16 @@ async function verify(browser) {
   assert.doesNotMatch(await copied(), /sample-b/);
   await step(500);
   await click('a','sent');
+  assert.equal(await action('b','copy').isDisabled(), true);
+  assert.equal(await action('a','auto').isDisabled(), true);
+  await click('a','accepted');
   await click('b','copy');
+  assert.equal(await page.locator('#a [data-undo]').isDisabled(), true);
   assert.match(await copied(), /sample-b/);
   await step(500);
   await click('b','sent');
+  assert.equal(await ready.isDisabled(), true);
+  await click('b','accepted');
   assert.equal(await action('b','ask').isDisabled(), true);
   await step(215000);
   await click('a','auto');
@@ -54,16 +61,22 @@ async function verify(browser) {
   await step(30000);
   assert.equal(await action('a','auto').getAttribute('aria-pressed'), 'true');
   assert.equal(await action('b','auto').getAttribute('aria-pressed'), 'false');
+  // A long approval delay can outlast the old timer.
+  assert.equal(await action('b','ask').isDisabled(), true);
+  await ready.check();
   await click('b','ask');
+  assert.equal(await ready.isDisabled(), true);
   assert.match(await copied(), /status/);
   assert.doesNotMatch(await copied(), /sample-|https:/);
   await step(500);
   await click('b','asked');
+  assert.equal(await action('a','ask').isDisabled(), true);
   await step(5000);
   await click('b','seen');
   await shot('mid');
   assert.equal(await report.isDisabled(), true);
   await click('a','ask');
+  assert.equal(await page.locator('#b [data-undo]').isDisabled(), true);
   await step(600);
   await click('a','asked');
   await step(7000);
@@ -71,8 +84,8 @@ async function verify(browser) {
   await report.click();
   const data = JSON.parse(await copied());
   assert.deepEqual(data, {
-    'sample-a':{copy:0, sent:500, auto:217000, ask:252500, asked:253100, seen:260100},
-    'sample-b':{copy:500, sent:1000, ask:247000, asked:247500, seen:252500}
+    'sample-a':{copy:0, sent:500, accepted:500, auto:217000, ask:252500, asked:253100, seen:260100},
+    'sample-b':{copy:500, sent:1000, accepted:1000, ask:247000, asked:247500, seen:252500}
   });
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
   await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{value:undefined}));
@@ -97,6 +110,35 @@ async function verify(browser) {
   await step(1800001);
   assert.equal(await action('a','seen').isDisabled(), true);
   assert.match(await page.locator('#notice').innerText(), /超时/);
+  await page.reload();
+  await click('a','copy');
+  await click('a','sent');
+  assert.equal(await ready.isDisabled(), true);
+  await step(250000);
+  assert.equal(await action('b','copy').isDisabled(), true);
+  await click('a','accepted');
+  await click('b','copy');
+  await click('b','sent');
+  await click('b','accepted');
+  await ready.check();
+  await page.locator('#b [data-undo]').click();
+  assert.equal(await ready.isChecked(), false);
+  await click('b','accepted');
+  await click('b','auto');
+  assert.equal(await action('b','ask').isDisabled(), true);
+  await click('a','auto');
+  assert.equal(await action('b','ask').isEnabled(), true);
+  assert.equal(await action('a','ask').isDisabled(), true);
+  await page.locator('#a [data-undo]').click();
+  assert.equal(await action('b','ask').isDisabled(), true);
+  await click('a','auto');
+  await click('b','ask');
+  await click('b','asked');
+  await click('b','seen');
+  await page.locator('#a [data-undo]').click();
+  assert.equal(await action('a','ask').isDisabled(), true);
+  await ready.check();
+  assert.equal(await action('a','ask').isEnabled(), true);
   await page.reload();
   await click('a','copy');
   await page.clock.setSystemTime(new Date('2026-12-26T09:00:00Z'));

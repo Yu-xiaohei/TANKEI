@@ -13,28 +13,38 @@ const badObservation = () => { throw new Error('invalid observation'); };
 function operatorTimes(rows, observations) {
   let lower = -Infinity, upper = Infinity;
   const samples = {};
+  const hasAcceptance = names.some(name => Object.hasOwn(observations[name]?.marks ?? {}, 'accepted'));
   for (const [name, row] of rows) {
     const item = observations[name], marks = item?.marks;
     if (!item?.check_digest || row.checkStarted === undefined || !record(marks)) badObservation();
     const {copy, sent, auto, ask, asked, seen} = marks;
-    const keys = ['copy', 'sent', ...(Object.hasOwn(marks, 'auto') ? ['auto'] : []), 'ask', 'asked', 'seen'];
+    const keys = ['copy', 'sent', ...(hasAcceptance ? ['accepted'] : []),
+      ...(Object.hasOwn(marks, 'auto') ? ['auto'] : []), 'ask', 'asked', 'seen'];
     if (!isDeepStrictEqual(Object.keys(marks).sort(), [...keys].sort()) ||
         keys.some((k, i) => !duration(marks[k]) || marks[k] > 1800000 || (i && marks[k] < marks[keys[i-1]]))) {
       badObservation();
     }
     lower = Math.max(lower, copy - (row.accepted - row.commit_ms), ask - row.checkStarted);
     upper = Math.min(upper, seen - row.checkOffered);
+    if (hasAcceptance) upper = Math.min(upper, marks.accepted - row.accepted);
     if (auto !== undefined) {
       if (row.firstOffer !== 'before_check') badObservation();
       upper = Math.min(upper, auto - row.offered);
     }
-    samples[name] = {before_lookup:auto !== undefined, first_seen_ms:(auto ?? seen) - sent,
-      lookup_seen_ms:seen - asked, until_lookup_ms:asked - sent,
-      submit_mark_gap_ms:sent - copy, lookup_mark_gap_ms:asked - ask};
+    // An earlier failed attempt has no reliable start time for the accepted request.
+    const repeated = item.submission_attempts > 1;
+    samples[name] = {before_lookup:auto !== undefined, first_seen_ms:repeated ? null : (auto ?? seen) - sent,
+      lookup_seen_ms:seen - asked, until_lookup_ms:repeated ? null : asked - sent,
+      submit_mark_gap_ms:repeated ? null : sent - copy, lookup_mark_gap_ms:asked - ask};
   }
   if (lower > upper) badObservation();
   const [first, second] = rows.values();
-  return {reverse_lookup:first.checkOrder > second.checkOrder, samples};
+  const [a, b] = names.map(name => observations[name].marks);
+  if (hasAcceptance && (a.accepted > b.copy || b.seen > a.ask)) badObservation();
+  const repeated = names.some(name => observations[name].submission_attempts > 1);
+  const reverseMarks = repeated || a.sent === b.sent || a.asked === b.asked ? null :
+    (a.sent < b.sent) !== (a.asked < b.asked);
+  return {reverse_lookup:first.checkOrder > second.checkOrder, reverse_marks:reverseMarks, samples};
 }
 
 function parse(log) {
@@ -121,7 +131,9 @@ export function reconcileTrial(log, observations = {}) {
     const seen = Object.hasOwn(observations, name) ? observations[name] : undefined;
     if (Object.hasOwn(observations, name) && (!record(seen) || !Object.hasOwn(seen, 'digest') ||
         seen.digest !== digests[name] || Object.keys(seen).some(key =>
-          !['digest', 'check_digest', 'display_ms', 'check_display_ms', 'membership', 'extra_charge', 'marks'].includes(key)) ||
+          !['digest', 'check_digest', 'display_ms', 'check_display_ms', 'membership', 'extra_charge', 'marks', 'submission_attempts'].includes(key)) ||
+        (Object.hasOwn(seen, 'submission_attempts') &&
+          (!record(seen.marks) || !Number.isSafeInteger(seen.submission_attempts) || seen.submission_attempts < 1)) ||
         (seen.check_digest != null && (checkOffered === undefined || seen.check_digest !== checks?.[name])) ||
         (seen.check_display_ms != null && (!seen.check_digest || !duration(seen.check_display_ms) ||
           seen.check_display_ms < checkOffered - accepted)) ||

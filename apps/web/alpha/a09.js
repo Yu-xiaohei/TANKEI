@@ -7,6 +7,7 @@ const panels = {};
 const startText = side => `请用 Muse 原生 Poppy Conversations 访问 https://dev.tankei.yunobase.com，新开一条协议对话，仅提交一次，首条 message.text 必须原样为 sample-${side}，不加问候或其他文字。受理后回复“已受理 ${side.toUpperCase()}”并结束本轮。若原生收到完成消息，自动在本旁聊报告地点、完成核对码。保留本条协议对话。不重试，不用脚本、定时任务或其他通道。`;
 const lookupText = '请续接本旁聊刚才已受理的那条 TANKEI 原生 Poppy 协议对话，只发一次消息，message.text 原样为 status。只报本次返回的地点、查回码和完成核对码。不要新开对话、不复述历史、不重试、不用脚本或定时任务。';
 const notice = $('#notice'), output = $('#text'), report = $('#report');
+const ready = $('#ready');
 const limit = 30 * 60 * 1000;
 let start, wall, stopped = false, busy = false;
 
@@ -48,24 +49,29 @@ async function copy(text, message) {
   }
 }
 
-function allowed(side, ms) {
+// Sending order and acceptance order can differ. A local timeout cannot prove readiness.
+function canLookup() {
+  return ready.checked || sides.every(side => lanes[side].auto !== undefined);
+}
+
+function allowed(side) {
   const {a, b} = lanes, row = lanes[side];
   if (busy || stopped || row.seen !== undefined) return [];
-  if (row.copy === undefined) return side === 'a' || a.sent !== undefined ? ['copy'] : [];
+  if (row.copy === undefined) return side === 'a' || a.accepted !== undefined ? ['copy'] : [];
   if (row.sent === undefined) return ['sent'];
+  if (row.accepted === undefined) return ['accepted'];
   if (row.asked !== undefined) return ['seen'];
   if (row.ask !== undefined) return ['asked'];
   const choices = row.auto === undefined ? ['auto'] : [];
-  if ((side === 'b' || b.asked !== undefined) &&
-      (row.auto !== undefined || ms - b.sent >= 240000)) choices.push('ask');
+  if (canLookup() && (side === 'b' || b.seen !== undefined)) choices.push('ask');
   return choices;
 }
 
 function canUndo(side) {
   const last = Object.keys(lanes[side]).at(-1);
   if (!last || stopped || busy) return false;
-  if (side === 'a' && last === 'sent' && lanes.b.copy !== undefined) return false;
-  if (side === 'b' && last === 'asked' && lanes.a.ask !== undefined) return false;
+  if (side === 'a' && last === 'accepted' && lanes.b.copy !== undefined) return false;
+  if (side === 'b' && last === 'seen' && lanes.a.ask !== undefined) return false;
   return true;
 }
 
@@ -73,16 +79,17 @@ function show(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
-function phase(side, ms) {
+function phase(side) {
   const row = lanes[side];
   if (row.seen !== undefined) return '查回已记录';
   if (stopped) return '计时已停止';
   if (row.asked !== undefined) return '等待查回结果';
   if (row.ask !== undefined) return '待标记查回发送';
+  if (side === 'b' && lanes.a.accepted === undefined) return '等待 A 受理';
   if (row.sent === undefined) return row.copy !== undefined ? '待标记委托发送' : '等待委托';
-  if (side === 'a' && lanes.b.asked === undefined) return row.auto !== undefined ? '等待 B 先查回' : '等待自动回报';
-  const wait = 240000 - (ms - lanes.b.sent);
-  return wait > 0 && row.auto === undefined ? `等待自动回报 · ${Math.ceil(wait/1000)} 秒后可查回` : '待查回';
+  if (row.accepted === undefined) return '等待受理';
+  if (!canLookup()) return row.auto !== undefined ? '已见自动回报' : '等待自动回报或完成确认';
+  return side === 'a' && lanes.b.seen === undefined ? '等待 B 查回结果' : '待查回';
 }
 
 function refresh() {
@@ -90,12 +97,14 @@ function refresh() {
   const ms = done === 2 ? Math.max(lanes.a.seen, lanes.b.seen) : elapsed();
   show($('#count'), `查回 ${done} / 2`);
   report.disabled = busy || stopped || done !== 2;
+  if (lanes.b.accepted === undefined) ready.checked = false;
+  ready.disabled = stopped || busy || lanes.b.accepted === undefined || (lanes.b.ask !== undefined && canLookup());
   for (const side of sides) {
     const row = lanes[side], panel = panels[side];
     const first = row.auto ?? row.seen;
     const interval = (from, to) => to === undefined ? '未记录' : clock(to - from);
-    const available = allowed(side, ms);
-    show(panel.state, phase(side, ms));
+    const available = allowed(side);
+    show(panel.state, phase(side));
     if (!stopped) show(panel.clock, clock((row.seen ?? ms) - (row.sent ?? ms)));
     show(panel.first, interval(row.sent, first));
     show(panel.lookup, interval(row.asked, row.seen));
@@ -110,7 +119,8 @@ function refresh() {
 }
 
 function mark(side, key) {
-  if (!allowed(side, elapsed()).includes(key)) return;
+  elapsed();
+  if (!allowed(side).includes(key)) return;
   if (start === undefined) {
     start = performance.now();
     wall = Date.now();
@@ -152,6 +162,7 @@ for (const side of sides) {
   $('.lanes').append(root);
 }
 
+ready.onchange = refresh;
 report.onclick = () => copy(JSON.stringify({'sample-a':lanes.a, 'sample-b':lanes.b}), '已复制双聊计时报告');
 refresh();
 setInterval(() => {

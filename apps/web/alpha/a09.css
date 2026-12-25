@@ -20,7 +20,10 @@ h1, h2, p, dd, dl { margin: 0; }
 h1 { margin: 24px 0 3px; font-size: var(--size-display); font-weight: 600; }
 h2 { font-size: var(--size-section); font-weight: 600; }
 p, dl, small, .state { color: var(--muted); font-size: var(--size-label); }
-.lanes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin: 20px 0; }
+.ready { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: var(--touch); margin-top: 8px; }
+.ready input { margin: 0; width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--accent); }
+.ready:has(:disabled) { color: var(--muted); }
+.lanes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin: 8px 0 20px; }
 section {
   display: grid; align-content: start; gap: 8px;
   border-radius: 8px; padding: 12px 22px 22px;

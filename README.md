@@ -4,9 +4,9 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：A-09 已跑通 Muse 双聊提交、远端隔离 Core 执行和原聊手动查回，虚构任务 `2/2`。** 12 月 25 日 [18:42 轮](docs/quality/a-09-conversations.md#同轮复测结果)两边都自动收到结果；[20:59 轮](docs/quality/a-09-conversations.md#真实双聊手动查回)只有 A 自动收到，A 复查、B 补取均成功。两次查回都没有重复执行任务。自动回报仍不稳定，临时入口已关闭。
+**当前：A-09 已跑通 Muse 双聊提交、远端隔离 Core 执行和原聊手动查回，虚构任务 `2/2`。** 12 月 25 日 [22:18 轮](docs/quality/a-09-conversations.md#真实双聊计时结果)两边均自动回报，查回至本人看到回复分别为 A 11.007 秒、B 24.911 秒。四码匹配，未重复执行。[20:59 轮](docs/quality/a-09-conversations.md#真实双聊手动查回) B 需手动补取，自动回报仍不稳定。临时入口已关闭。
 
-[共用协议标记](docs/quality/a-09-poppy.md)不能证明聊天身份，Muse 读取事件不等于独立签收。私人业务往返 `0/2`；[INT-07 与 B01](docs/quality/a-09-muse.md#int-07-与-b01)仍需核实原聊绑定、跨聊拒绝、独立回执和展示耗时。虚构任务的 [Muse 逐笔费用](docs/quality/a-09-conversations.md#本轮用量核对)单独记录，不作为通过条件。
+[共用协议标记](docs/quality/a-09-poppy.md)不能证明聊天身份，Muse 读取事件不等于独立签收。私人业务往返 `0/2`；[INT-07 与 B01](docs/quality/a-09-muse.md#int-07-与-b01)仍需核实原聊绑定、跨聊拒绝、独立回执和客户端展示时刻。虚构任务的 [Muse 逐笔费用](docs/quality/a-09-conversations.md#本轮用量核对)单独记录，不作为通过条件。
 
 [A-11 本地配对申请](docs/quality/a-11-pairing.md)尚未接入真机。正式设计中被控手机主动连接远端 Core，不经过个人电脑。[H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 
