@@ -1,6 +1,6 @@
 # TANKEI · 开发任务
 
-2026-12-25 · 已实现 9/24 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
+2026-12-26 · 已实现 9/24 · [工作节点](index.html#tasks) · [判定规则](../quality/README.md)
 
 统计实际交付的功能块，不含资料准备、可行性小测或整体验收。已实现仍可等待本人确认。
 
