@@ -64,12 +64,12 @@ function append(conversation, event) {
   for (const notify of conversation.listeners) notify(entry);
 }
 
-function reply(conversation, request, text, state) {
+function reply(conversation, request, text, state, verification) {
   if (conversation.closed || conversation.trial?.expired()) return;
   const data = {state};
   // Created only after completion, stable on reread. Never used for routing or access.
   if (state === 'completed') {
-    data.verification = randomBytes(10).toString('hex');
+    data.verification = verification ?? randomBytes(10).toString('hex');
     if (conversation.trial) {
       text += `，核对码 ${data.verification}`;
       conversation.trial.record(conversation, 'completed', data.verification);
@@ -85,12 +85,17 @@ function receive(conversation, body, dispatch, sample) {
     reply(conversation, body.id, '仅支持两项测试样例，未提交任务。', 'unsupported');
     return;
   }
-  // "accepted" is the agent's response, not proof of Core persistence or delivery.
-  reply(conversation, body.id, '测试代理已接收，结果将另行返回。', 'accepted');
+  const core = conversation.trial?.core;
+  reply(conversation, body.id, core ? '隔离 Core 已受理，结果将另行返回。' :
+    '测试代理已接收，结果将另行返回。', 'accepted');
   const job = {conversationId:conversation.id, requestId:body.id, sample};
-  Promise.resolve().then(() => dispatch(job)).then(place => {
+  Promise.resolve().then(() => conversation.trial ? dispatch(job, conversation) : dispatch(job)).then(result => {
+    const place = core ? result.place : result;
     if (place !== samples.get(sample)) throw new Error('unexpected sample result');
-    reply(conversation, body.id, place, 'completed');
+    if (core && (typeof result.verification !== 'string' || !/^[0-9a-f]{20}$/.test(result.verification))) {
+      throw new Error('missing Core proof');
+    }
+    reply(conversation, body.id, place, 'completed', core ? result.verification : undefined);
   }).catch(() => reply(conversation, body.id, '结果未确认，未重试。', 'unknown'));
 }
 
@@ -149,15 +154,17 @@ export function createConversations({origin, clientId, jwks, dispatch}) {
     socket.localAddress === hostname && socket.localPort === +port && socket.remoteAddress === hostname);
 }
 
-// Separate from the lab: no dispatch callback, credentials or Core integration.
+// The disposable Core worker is restricted to the private paired rehearsal.
 export function createConversationTrial({origin, clientId, jwks, socketPath, report, stop, paired = false,
-  now = () => performance.now()}) {
+  core, now = () => performance.now()}) {
   const local = process.platform === 'win32' ? /^\\\\\.\\pipe\\tmp_tankei_[0-9A-Za-z_-]+$/ :
     /^\.\/tmp_tankei_[0-9A-Za-z_-]+\.sock$/;
   const test = origin === 'https://service.example.invalid' &&
     [MUSE_AGENT, 'https://agent.example.invalid/test/agent.json'].includes(clientId) && local.test(socketPath);
   const live = origin === 'https://dev.tankei.yunobase.com' && clientId === MUSE_AGENT &&
     socketPath === '/run/tankei-muse-poppy/trial.sock' && process.platform === 'linux';
+  if (core !== undefined && (!test || !paired || typeof core?.submit !== 'function' ||
+      typeof core.finish !== 'function')) throw new Error('private paired Core only');
   if ((!test && !live) || !jwks?.keys?.length || typeof report !== 'function' ||
       typeof stop !== 'function') throw new Error('invalid conversation trial');
   const started = now(), timers = new Set(), used = new Set();
@@ -170,6 +177,7 @@ export function createConversationTrial({origin, clientId, jwks, socketPath, rep
     stop(reason);
   }
   const trial = {
+    core,
     close,
     sampleFor:text => trialSample(text, paired),
     expired() {
@@ -191,12 +199,14 @@ export function createConversationTrial({origin, clientId, jwks, socketPath, rep
       report(entry);
     }
   };
-  const dispatch = ({sample}) => new Promise(resolve => {
+  const dispatch = ({sample}, conversation) => new Promise((resolve, reject) => {
     if (trial.expired()) return;
     const schedule = delay => {
       const timer = setTimeout(() => {
         timers.delete(timer);
-        if (!trial.expired()) resolve(samples.get(sample));
+        if (trial.expired() || conversation.closed) return;
+        if (!core) return resolve(samples.get(sample));
+        Promise.resolve().then(() => core.finish(sample)).then(resolve, reject);
       }, delay);
       timer.unref?.();
       timers.add(timer);
@@ -285,6 +295,11 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
       if (pathname !== prior.pathname || !isDeepStrictEqual(body, prior.body)) {
         return fail('request_id_conflict', 409);
       }
+      if (prior.pending) {
+        const result = await prior.pending;
+        return send(res, result.status, result.response);
+      }
+      if (trial?.expired()) return fail('closed', 410);
       return send(res, prior.status, prior.response);
     }
     if (requests.size >= 64) return fail('limit', 429);
@@ -310,12 +325,29 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
         if (!sample) return invalid('sample_text');
         if (!trial.take(owner, sample)) return fail('sample_used', 409);
       }
-      if (!c) {
-        c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample};
-        conversations.set(c.id, c);
+      const accept = () => {
+        if (!c) {
+          c = {id:id(), owner, events:[], closed:false, listeners:new Set(), trial, sample};
+          conversations.set(c.id, c);
+        }
+        trial?.record(c, 'accepted');
+        receive(c, body, dispatch, sample);
+      };
+      if (trial?.core) {
+        // Reserve the request before waiting for Core. Retries share this exact response.
+        const pending = Promise.resolve().then(() => trial.core.submit(sample)).then(() => {
+          if (trial.expired()) return {status:410, response:{error:'closed'}};
+          accept();
+          return {status:201, response:query.has('wait') ? snapshot(c, start) : {conversation_id:c.id}};
+        }).catch(() => {
+          trial.close('core_unavailable');
+          return {status:503, response:{error:'unavailable'}};
+        });
+        requests.set(key, {pathname, body, pending});
+        const result = await pending;
+        return send(res, result.status, result.response);
       }
-      trial?.record(c, 'accepted');
-      receive(c, body, dispatch, sample);
+      accept();
     } else {
       if (Object.keys(body).length !== 1) return invalid('action_fields');
       if (action === 'close') {

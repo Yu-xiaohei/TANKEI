@@ -8,9 +8,12 @@ function fail() {
 }
 
 const [origin, socketPath, mode, ...extra] = process.argv.slice(2);
-if (!origin || !socketPath || extra.length || ![undefined, '--conversations', '--paired'].includes(mode)) {
+const rehearsal = mode === '--paired-core';
+if (!origin || !socketPath || extra.length || (rehearsal ? origin !== 'https://service.example.invalid' :
+    ![undefined, '--conversations', '--paired'].includes(mode))) {
   fail();
 } else {
+  let core;
   try {
     const input = readFileSync(0);
     if (input.length > 65536) throw new Error('snapshot too large');
@@ -36,8 +39,15 @@ if (!origin || !socketPath || extra.length || ![undefined, '--conversations', '-
       if (stopping) return;
       stopping = true;
       clearTimeout(deadline);
-      const finish = () => {
+      const finish = async () => {
         cleanupSocket();
+        if (core) {
+          try {
+            process.stdout.write(`${JSON.stringify({core:await core.close()})}\n`);
+          } catch {
+            fail();
+          }
+        }
         process.stdout.write(`trial stopped: ${reason}\n`);
       };
       if (server.listening) {
@@ -46,12 +56,14 @@ if (!origin || !socketPath || extra.length || ![undefined, '--conversations', '-
       } else finish();
     };
     const create = mode ? (await import('./conversations.mjs')).createConversationTrial : createSocketTrial;
+    if (rehearsal) core = await (await import('./sample-core.mjs')).openSampleCore();
     const handle = create({
       origin,
       clientId:MUSE_AGENT,
       jwks:{keys},
       socketPath,
-      paired:mode === '--paired',
+      paired:mode === '--paired' || rehearsal,
+      core,
       report:event => process.stdout.write(`${JSON.stringify(event)}\n`),
       stop
     });
@@ -94,6 +106,7 @@ if (!origin || !socketPath || extra.length || ![undefined, '--conversations', '-
     deadline.unref();
     server.listen(socketPath);
   } catch {
+    if (core) await core.close().catch(() => {});
     fail();
   }
 }

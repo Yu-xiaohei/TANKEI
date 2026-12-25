@@ -42,14 +42,14 @@ async function syntheticAgent(agentClientId = clientId, agentOrigin = origin) {
 const base = '/poppy/conversations';
 const sample = text => ({id:id(), message:{author:{type:'agent'}, text}});
 
-async function conversationLab(t, paired = false) {
+async function conversationLab(t, paired = false, core) {
   assert.equal(typeof conversations.createConversationTrial, 'function');
   const agent = await syntheticAgent();
   const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` :
     `./tmp_tankei_${id()}.sock`;
   const sid = id(), reports = [], stops = [];
   let elapsed = 0;
-  const config = {origin, clientId, jwks:agent.jwks, socketPath, paired, now:() => elapsed,
+  const config = {origin, clientId, jwks:agent.jwks, socketPath, paired, core, now:() => elapsed,
     report:r => reports.push(r), stop:reason => stops.push(reason)};
   assert.throws(() => conversations.createConversationTrial({...config, socketPath:'8888'}));
   assert.throws(() => conversations.createConversationTrial({...config, origin:'https://example.com'}));
@@ -71,18 +71,167 @@ async function conversationLab(t, paired = false) {
     }
     if (body) headers['Content-Type'] = 'application/json';
     return new Promise((resolve, reject) => {
-      const req = request({socketPath, method, path, headers, agent:false, timeout:4000}, res => {
+      // The Core worker enforces its own 12 s deadline. Allow its failure response to arrive.
+      const req = request({socketPath, method, path, headers, agent:false, timeout:core ? 15000 : 4000}, res => {
         let raw = '';
         res.setEncoding('utf8').on('data', chunk => { raw += chunk; });
         res.on('end', () => resolve({status:res.statusCode, body:JSON.parse(raw)}));
       });
-      req.on('timeout', () => req.destroy(new Error('timeout')));
+      req.on('timeout', () => req.destroy(new Error(`${method} ${path === discovery ? 'discovery' : 'trial'} timeout`)));
       req.on('error', reject);
       req.end(body ? JSON.stringify(body) : undefined);
     });
   };
   return {send, reports, stops, sid, advance:ms => { elapsed += ms; }};
 }
+
+test('paired Core: wait for commit and share the pending submission across retries', async t => {
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers();
+  const submitted = [];
+  const {send, reports} = await conversationLab(t, true, {
+    submit(name) { submitted.push(name); entered.resolve(); return gate.promise; },
+    finish() { assert.fail('missing peer'); }
+  });
+  const request = sample('sample-b');
+  const first = send(base + '?wait=1', request);
+  await Promise.race([entered.promise, first]);
+  assert.deepEqual(submitted, ['sample-b']);
+  assert.deepEqual(reports, []);
+  const retry = send(base + '?wait=1', request);
+  await send(discovery);
+  assert.equal(reports.some(r => r.phase === 'accepted'), false);
+  gate.resolve();
+  const result = await first;
+  assert.equal(result.status, 201);
+  assert.equal(result.body.events.at(-1).message.data.state, 'accepted');
+  assert.deepEqual(await retry, result);
+  assert.deepEqual(submitted, ['sample-b']);
+  assert.equal(reports.filter(r => r.phase === 'accepted').length, 1);
+});
+
+test('paired Core: failed submission never advertises acceptance or retries', async t => {
+  const {send, reports, stops} = await conversationLab(t, true, {
+    async submit() { throw new Error('private diagnostic'); },
+    finish() { assert.fail('not accepted'); }
+  });
+  const request = sample('sample-a');
+  assert.deepEqual(await send(base + '?wait=1', request), {status:503, body:{error:'unavailable'}});
+  assert.deepEqual(reports, []);
+  assert.deepEqual(stops, ['core_unavailable']);
+  assert.equal((await send(base, request)).status, 410);
+});
+
+test('paired Core: no timer-generated result on missing proof or execution failure', async t => {
+  const finished = [];
+  const {send, reports} = await conversationLab(t, true, {
+    async submit() {},
+    async finish(name) {
+      finished.push(name);
+      if (name === 'sample-b') return {place:'样例地点 B'};
+      throw new Error('private diagnostic');
+    }
+  });
+  t.mock.timers.enable({apis:['setTimeout']});
+  const a = await send(base + '?wait=1', sample('sample-a'));
+  const b = await send(base + '?wait=1', sample('sample-b'));
+  t.mock.timers.tick(180000);
+  for (const {body} of [b, a]) {
+    const result = await send(`${base}/${body.conversation_id}/events?cursor=${body.cursor}`);
+    assert.deepEqual(result.body.events.at(-1).message.data, {state:'unknown'});
+    assert.doesNotMatch(JSON.stringify(result), /private diagnostic|样例地点/);
+  }
+  assert.deepEqual(finished, ['sample-b', 'sample-a']);
+  assert.equal(reports.some(r => r.phase === 'completed'), false);
+});
+
+test('paired Core: the worker cannot attach to a single-sample or public trial', async () => {
+  const config = {origin, clientId, jwks:(await syntheticAgent()).jwks, paired:true,
+    socketPath:process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` : `./tmp_tankei_${id()}.sock`,
+    stop() {}, report() {}, core:{submit() {}, finish() {}}};
+  for (const invalid of [{paired:false}, {core:null}, {core:{submit() {}}},
+    {origin:'https://dev.tankei.yunobase.com', clientId:probe.MUSE_AGENT,
+      socketPath:'/run/tankei-muse-poppy/trial.sock'}]) {
+    assert.throws(() => conversations.createConversationTrial({...config, ...invalid}), /private paired Core/);
+  }
+});
+
+test('paired Core: expiry during submission cannot publish a late acceptance', async t => {
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers();
+  const {send, advance, reports, stops} = await conversationLab(t, true, {
+    submit() { entered.resolve(); return gate.promise; },
+    finish() { assert.fail('expired'); }
+  });
+  const result = send(base + '?wait=1', sample('sample-a'));
+  await entered.promise;
+  advance(probe.MAX_TRIAL_MS);
+  gate.resolve();
+  assert.equal((await result).status, 410);
+  assert.deepEqual(stops, ['expired']);
+  assert.deepEqual(reports, []);
+});
+
+test('paired Core: closing the later chat before execution does not discard its peer',
+  {skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:90000}, async t => {
+    const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
+    const core = await openSampleCore();
+    t.after(async () => { await core.close(); });
+    const {send, reports} = await conversationLab(t, true, core);
+    t.mock.timers.enable({apis:['setTimeout']});
+    const {body:a} = await send(base + '?wait=1', sample('sample-a'));
+    const {body:b} = await send(base + '?wait=1', sample('sample-b'));
+    assert.equal((await send(`${base}/${b.conversation_id}/close`, {id:id()})).status, 202);
+    t.mock.timers.tick(180000);
+    const result = await send(`${base}/${a.conversation_id}/events?cursor=${a.cursor}&wait=2`);
+    assert.equal(result.body.events.at(-1).message.data.state, 'completed');
+    assert.deepEqual(reports.filter(r => r.phase === 'completed').map(r => r.sample), ['sample-a']);
+    const summary = await core.close();
+    assert.equal(summary.tasks, 2);
+    assert.equal(summary.tool_calls, 1);
+    assert.equal(summary.pending, 1);
+  });
+
+test('paired Core: B then A through the socket, persisted acceptance, reverse results, zero ACKs',
+  {skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:90000}, async t => {
+    assert.ok(existsSync(new URL('../scripts/muse-poppy/sample-core.mjs', import.meta.url)),
+      'missing disposable Core adapter');
+    const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
+    const core = await openSampleCore();
+    t.after(async () => { await core.close(); });
+    const {send, reports, stops} = await conversationLab(t, true, core);
+    t.mock.timers.enable({apis:['setTimeout']});
+    const first = sample('sample-b'), second = sample('sample-a');
+    const start = body => send(base + '?wait=1', body);
+    const [b, duplicate] = await Promise.all([start(first), start(first)]);
+    assert.deepEqual(duplicate, b);
+    const a = await start(second);
+    for (const {status, body} of [b, a]) {
+      assert.equal(status, 201);
+      assert.match(body.events.at(-1).message.text, /Core 已受理/);
+    }
+    const digests = {};
+    for (const [delay, {body}, req, label] of [[120000,a,second,'A'], [60000,b,first,'B']]) {
+      const path = `${base}/${body.conversation_id}/events?cursor=${body.cursor}`;
+      t.mock.timers.tick(delay);
+      const reply = await send(path + '&wait=2');
+      const [event] = reply.body.events;
+      assert.equal(reply.body.events.length, 1);
+      assert.equal(event.message.as_of_request, req.id);
+      const {state, verification} = event.message.data;
+      assert.equal(state, 'completed');
+      assert.equal(event.message.text, `样例地点 ${label}，核对码 ${verification}`);
+      assert.deepEqual((await send(path)).body.events, [event]);
+      const digest = createHash('sha256').update(verification).digest('hex');
+      digests[req.message.text] = digest;
+      assert.equal(reports.find(r => r.sample === req.message.text && r.phase === 'completed').digest, digest);
+      assert.equal(JSON.stringify(reports).includes(verification), false);
+    }
+    assert.notEqual(digests['sample-a'], digests['sample-b']);
+    assert.deepEqual(reports.filter(r => r.phase === 'accepted').map(r => r.sample), ['sample-b','sample-a']);
+    assert.deepEqual(reports.filter(r => r.phase === 'completed').map(r => r.sample), ['sample-a','sample-b']);
+    assert.deepEqual(await core.close(), {tasks:2, pending:2, wrong_origin:2, unconfirmed:2,
+      tool_calls:2, phone_requests:0, digests});
+    assert.deepEqual(stops, []);
+  });
 
 for (const order of [['sample-a', 'sample-b'], ['sample-b', 'sample-a']]) {
   test(`paired trial: ${order.join(' then ')} overlap and finish in reverse`, async t => {
@@ -475,6 +624,55 @@ async function checkLauncher(t, mode) {
 for (const mode of ['--conversations','--paired']) {
   test(`conversation trial: launcher accepts ${mode} on the fixed test socket`, t => checkLauncher(t, mode));
 }
+
+test('paired Core: launch privately, submit one sample, stop without executing it', {
+  skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:100000
+}, async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'tmp_tankei_conversations_'));
+  t.after(() => rmSync(cwd, {recursive:true, force:true}));
+  const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` : `./tmp_tankei_${id()}.sock`;
+  const agent = await syntheticAgent(probe.MUSE_AGENT);
+  const program = fileURLToPath(new URL('../scripts/muse-poppy/trial.mjs', import.meta.url));
+  const child = spawn(process.execPath, [program, origin, socketPath, '--paired-core'],
+    {cwd, stdio:['pipe','pipe','pipe'], windowsHide:true});
+  const closed = once(child, 'close');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    await closed;
+  });
+  let output = '';
+  child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk; });
+  const notice = once(child.stdout, 'data');
+  child.stdin.end(JSON.stringify({checked:Date.now(), client_id:probe.MUSE_AGENT,
+    jwks_uri:'https://muse.ai/poppy/jwks.json', versions:['1.0'], jwks:agent.jwks}));
+  const [ready] = await Promise.race([notice, closed]);
+  assert.equal(String(ready).trim(), 'trial ready');
+  const socket = process.platform === 'win32' ? socketPath : join(cwd, socketPath);
+  const req = sample('sample-a');
+  const submit = async body => {
+    const token = await agent.sign(id(), 'POST', base);
+    return new Promise((resolve, reject) => {
+      const client = request({socketPath:socket, method:'POST', path:base, agent:false, timeout:15000,
+        headers:{Host:new URL(origin).host, 'Poppy-Version':'1.0', 'Poppy-Session':token,
+          'Content-Type':'application/json'}}, res => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode));
+      });
+      client.on('timeout', () => client.destroy(new Error('private trial timeout')));
+      client.on('error', reject);
+      client.end(JSON.stringify(body));
+    });
+  };
+  assert.equal(await submit(req), 201);
+  assert.equal(await submit(sample('sample-a')), 409);
+  assert.equal((await closed)[0], 0);
+  assert.match(output, /trial stopped: sample_used/);
+  const summary = JSON.parse(output.split('\n').find(line => line.startsWith('{"core":'))).core;
+  assert.deepEqual(summary, {tasks:1, pending:0, wrong_origin:0, unconfirmed:0, tool_calls:0,
+    phone_requests:0, digests:{}});
+  assert.equal(output.includes(req.id), false);
+  assert.equal(existsSync(socket), false);
+});
 
 test('trial: Linux socket is private to its owner and Nginx group', {skip:process.platform !== 'linux'}, async t => {
   const {child, socketFile} = await launchLinuxTrial(t);
