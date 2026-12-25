@@ -4,6 +4,7 @@
 |---|---|---|---|
 | `tests/test_task_receipt.test.mjs` | 长期测试，受理、重复和隔离示例 | `node --test tests/test_task_receipt.test.mjs` | 接收协议变更一起更新；真实测试覆盖后评估替代 |
 | `tests/test_muse_reconcile.test.mjs` | 长期测试，A-09 双聊事件、执行汇总与外部观察离线核对 | `node --test tests/test_muse_reconcile.test.mjs` | 随限时试点日志格式保留；仅合成数据 |
+| `tests/test_muse_clock_web.cjs`、`apps/web/alpha/a09.html`、`apps/web/alpha/a09.js`、`apps/web/alpha/a09.css` | A-09 离线双聊计时页及浏览器回归，记录相对时间，不读聊天、不发送请求 | [操作与复核](quality/a-09-conversations.md#双聊计时)；`node tests/test_muse_clock_web.cjs` | 随双聊联测保留，合成图 `output/playwright/test_muse_clock/test_muse_clock_*.png` 供布局复核，替换前核实归属 |
 | `tests/test_core_startup.py` | 长期测试，配置、角色和版本校验 | [Core 运行说明](../services/core/README.md#复现)，单独跑 `test_core_startup.py` | 随服务启动保护保留 |
 | `tests/test_core_cluster.py` | 长期夹具，创建和停止一次性 PostgreSQL 16 实例 | 仅由隔离联测调用，不接收现有数据目录 | 随数据库测试保留 |
 | `tests/test_core_postgres.py` | 长期测试，实际迁移、权限、回退、重建与 HTTP | 依[复现步骤](../services/core/README.md#复现)跑 `test_core_*.py` | 数据库或启动变化时复测 |

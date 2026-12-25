@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+  <title>双聊计时 · A-09 · TANKEI</title>
+  <link rel="icon" href="../../../assets/brand/03-web/tankei-web-auto-theme.svg">
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="a09.css">
+  <script defer src="a09.js"></script>
+</head>
+<body>
+  <!-- Lucide 0.468.0, ISC License
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as part of Feather (MIT).
+  All other copyright (c) for Lucide are held by Lucide Contributors 2022.
+  Permission to use, copy, modify, and/or distribute this software for any
+  purpose with or without fee is hereby granted, provided that the above
+  copyright notice and this permission notice appear in all copies.
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+  WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+  MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+  ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+  WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+  ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+  OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE. -->
+  <svg hidden aria-hidden="true">
+    <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+    <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  </svg>
+  <header>
+    <img src="../../../assets/brand/03-web/tankei-web-auto-theme.svg" width="36" height="32" alt="">
+    <b>TANKEI</b><span>A-09</span><small>本机记录</small>
+  </header>
+  <main>
+    <h1>双聊计时</h1>
+    <p>虚构任务 · Muse 原会话</p>
+    <div class="lanes"></div>
+    <footer>
+      <div>
+        <strong id="count">查回 0 / 2</strong>
+        <p id="notice" role="status">等待旁聊 A</p>
+      </div>
+      <button id="report" disabled><svg aria-hidden="true"><use href="#copy"/></svg>复制计时报告</button>
+    </footer>
+    <textarea id="text" aria-label="待复制的文字" rows="4" hidden readonly spellcheck="false"></textarea>
+  </main>
+  <template>
+    <section class="frost">
+      <div class="bar">
+        <h2></h2>
+        <button data-undo title="撤销本地上一个标记" aria-label="撤销本地上一个标记" disabled>
+          <svg aria-hidden="true"><use href="#undo"/></svg>
+        </button>
+      </div>
+      <div class="watch">
+        <div class="elapsed" role="timer">00:00.0</div>
+        <div class="state" role="status">等待委托</div>
+      </div>
+      <dl>
+        <div><dt>首次见到结果</dt><dd class="first">未记录</dd></div>
+        <div><dt>手动查回耗时</dt><dd class="lookup">未记录</dd></div>
+      </dl>
+      <div class="pair">
+        <button data-mark="copy"><svg aria-hidden="true"><use href="#copy"/></svg>复制委托</button>
+        <button data-mark="sent">委托已发</button>
+      </div>
+      <button data-mark="auto">已见自动回报</button>
+      <div class="pair">
+        <button data-mark="ask"><svg aria-hidden="true"><use href="#copy"/></svg>复制查回</button>
+        <button data-mark="asked">查回已发</button>
+      </div>
+      <button data-mark="seen">已见查回结果</button>
+    </section>
+  </template>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # TANKEI Web · 独立 Alpha
 
+**A-09 双聊计时。** 本地打开[双聊计时页](alpha/a09.html)，按[计时对照单](../../docs/quality/a-09-conversations.md#双聊计时)标记原测试旁聊的发送和结果可见时间。没有聊天接入或联网功能；只在获准窗口内由本人向 Muse 发送。报告只含相对时间。浏览器回归：`node tests/test_muse_clock_web.cjs`。
+
 **H-01。** 本地打开[权限与预算](alpha/h01.html)，按[合测对照单](../../docs/quality/h-01.md)核对两项独立结果。无需启动服务；[记录](alpha/h01-data.js)来自隔离库，须按对照单重新生成，不手改。根目录运行 `node tests/test_h01_web.cjs`，截图在 `output/playwright/test_h01/`。
 
 **A-02。** 直接打开[设备状态](alpha/status.html)。桌面用左侧单选列表，窄屏用下拉框切换九个虚构场景；仅供本地验收，不连接设备。修改[共享样例](../../packages/design/status.json)后在项目根目录执行 `node scripts/prepare.mjs --write`，不要手改 `alpha/status-data.js`。使用下述 Chrome 和 Playwright 环境运行 `node tests/test_device_web.cjs`，截图在 `output/playwright/test_a02/`。详见[验收记录](../../docs/quality/a-02-status.md)。

@@ -134,6 +134,66 @@ test('query timing excludes human wait and deferred reads, preserving measured z
   ]) assert.throws(() => reconcileTrial(log(17, change)), /^Error: invalid trial$/);
 });
 
+function timedPair() {
+  const checks = {[a]:'3'.repeat(64), [b]:'4'.repeat(64)};
+  const log = fixture(rows => {
+    rows.at(-1).core.checks = checks;
+    for (const [sample, time] of [[b, 1000], [a, 2000]]) {
+      rows.splice(-1, 0, ...['check_started','checked','check_offered'].map((phase, index) => ({
+        phase, sample, elapsed_ms:time + index, backend:'isolated_core',
+        ...(index ? {digest:checks[sample]} : {})
+      })));
+    }
+  });
+  const observed = {
+    [a]:{...seen[a], check_digest:checks[a], marks:{copy:100, sent:108, auto:130, ask:2080, asked:2100, seen:2170}},
+    [b]:{...seen[b], check_digest:checks[b], marks:{copy:105, sent:110, ask:1090, asked:1100, seen:1140}}
+  };
+  return {log, observed};
+}
+
+test('paired marks measure user-observed intervals separately from service times and ACKs', () => {
+  const {log, observed} = timedPair();
+  const result = reconcileTrial(log, observed);
+  assert.deepEqual(result.operator, {reverse_lookup:true, samples:{
+    [a]:{before_lookup:true, first_seen_ms:22, lookup_seen_ms:70, until_lookup_ms:1992,
+      submit_mark_gap_ms:8, lookup_mark_gap_ms:20},
+    [b]:{before_lookup:false, first_seen_ms:1030, lookup_seen_ms:40, until_lookup_ms:990,
+      submit_mark_gap_ms:5, lookup_mark_gap_ms:10}
+  }});
+  assert.equal(result.pending, 2);
+  assert.equal(result.samples[a].display_ms, null);
+  assert.equal(result.samples[b].check_display_ms, null);
+  assert.equal(result.samples[a].check_processing_ms, 1);
+  assert.doesNotMatch(JSON.stringify(result), /[0-9a-f]{64}/);
+  assert.equal(reconcileTrial(log, seen).operator, undefined);
+});
+
+test('paired marks reject missing codes, crossed rounds and impossible shared-clock windows', () => {
+  const {log} = timedPair();
+  for (const change of [
+    r => { delete r[b].marks; },
+    r => { delete r[b].check_digest; },
+    r => { r[a].check_digest = r[b].check_digest; },
+    r => { r[b].marks.asked = 1080; },
+    r => { r[a].marks.auto = 107; },
+    r => { r[b].marks.auto = 1091; },
+    r => { r[a].marks.private = 'must not appear'; },
+    r => { r[a].marks.seen = 1800001; },
+    r => { r[b].marks.seen = NaN; },
+    r => { r[b].marks.ask = '1090'; },
+    r => { r[a].marks = null; },
+    r => { r[a].marks.auto = 110; r[b].marks.ask = 1098; },
+    r => { for (const key in r[b].marks) r[b].marks[key] += 500; }
+  ]) {
+    const {observed} = timedPair();
+    change(observed);
+    assert.throws(() => reconcileTrial(log, observed), /^Error: invalid observation$/);
+  }
+  const old = log.split('\n').filter(line => !line.includes('check_started')).join('\n');
+  assert.throws(() => reconcileTrial(old, timedPair().observed), /^Error: invalid observation$/);
+});
+
 test('a read is not a display, measured zero is not missing, and one observation never credits its peer', () => {
   const result = reconcileTrial(fixture(), {[b]:{...seen[b], display_ms:11, membership:0, extra_charge:0}});
   assert.equal(result.displayed, 1);

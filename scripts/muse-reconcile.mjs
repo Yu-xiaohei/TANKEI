@@ -6,6 +6,36 @@ const names = ['sample-a', 'sample-b'];
 const invalid = () => { throw new Error('invalid trial'); };
 const duration = n => Number.isSafeInteger(n) && n >= 0;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const badObservation = () => { throw new Error('invalid observation'); };
+
+// Browser and service monotonic clocks have different origins. A request starts
+// after its prompt is copied; a response precedes the operator's sighting.
+function operatorTimes(rows, observations) {
+  let lower = -Infinity, upper = Infinity;
+  const samples = {};
+  for (const [name, row] of rows) {
+    const item = observations[name], marks = item?.marks;
+    if (!item?.check_digest || row.checkStarted === undefined || !record(marks)) badObservation();
+    const {copy, sent, auto, ask, asked, seen} = marks;
+    const keys = ['copy', 'sent', ...(Object.hasOwn(marks, 'auto') ? ['auto'] : []), 'ask', 'asked', 'seen'];
+    if (!isDeepStrictEqual(Object.keys(marks).sort(), [...keys].sort()) ||
+        keys.some((k, i) => !duration(marks[k]) || marks[k] > 1800000 || (i && marks[k] < marks[keys[i-1]]))) {
+      badObservation();
+    }
+    lower = Math.max(lower, copy - (row.accepted - row.commit_ms), ask - row.checkStarted);
+    upper = Math.min(upper, seen - row.checkOffered);
+    if (auto !== undefined) {
+      if (row.firstOffer !== 'before_check') badObservation();
+      upper = Math.min(upper, auto - row.offered);
+    }
+    samples[name] = {before_lookup:auto !== undefined, first_seen_ms:(auto ?? seen) - sent,
+      lookup_seen_ms:seen - asked, until_lookup_ms:asked - sent,
+      submit_mark_gap_ms:sent - copy, lookup_mark_gap_ms:asked - ask};
+  }
+  if (lower > upper) badObservation();
+  const [first, second] = rows.values();
+  return {reverse_lookup:first.checkOrder > second.checkOrder, samples};
+}
 
 function parse(log) {
   if (typeof log !== 'string' || log.length > 262144) invalid();
@@ -34,7 +64,7 @@ export function reconcileTrial(log, observations = {}) {
       new Set([...Object.values(digests), ...Object.values(checks)]).size !== 2 + Object.keys(checks).length)) invalid();
 
   const order = [], rows = new Map();
-  let previous = 0;
+  let previous = 0, checkOrder = 0;
   for (const event of events) {
     if (!record(event) || event.backend !== 'isolated_core') invalid();
     const {phase, sample, elapsed_ms:at, commit_ms, digest} = event;
@@ -64,6 +94,7 @@ export function reconcileTrial(log, observations = {}) {
     } else if (phase === 'check_started') {
       if (row.completed === undefined || row.checked || row.checkStarted !== undefined) invalid();
       row.checkStarted = at;
+      row.checkOrder = ++checkOrder;
     } else if (phase === 'checked') {
       if (row.completed === undefined || row.checked || !digest || digest !== checks?.[sample]) invalid();
       row.checked = true;
@@ -90,7 +121,7 @@ export function reconcileTrial(log, observations = {}) {
     const seen = Object.hasOwn(observations, name) ? observations[name] : undefined;
     if (Object.hasOwn(observations, name) && (!record(seen) || !Object.hasOwn(seen, 'digest') ||
         seen.digest !== digests[name] || Object.keys(seen).some(key =>
-          !['digest', 'check_digest', 'display_ms', 'check_display_ms', 'membership', 'extra_charge'].includes(key)) ||
+          !['digest', 'check_digest', 'display_ms', 'check_display_ms', 'membership', 'extra_charge', 'marks'].includes(key)) ||
         (seen.check_digest != null && (checkOffered === undefined || seen.check_digest !== checks?.[name])) ||
         (seen.check_display_ms != null && (!seen.check_digest || !duration(seen.check_display_ms) ||
           seen.check_display_ms < checkOffered - accepted)) ||
@@ -107,6 +138,10 @@ export function reconcileTrial(log, observations = {}) {
       displayed:!!seen, display_ms:seen?.display_ms ?? null, membership:seen?.membership ?? null,
       extra_charge:seen?.extra_charge ?? null};
   }
-  return {displayed:Object.keys(observations).length, checked:Object.keys(checks ?? {}).length,
+  const report = {displayed:Object.keys(observations).length, checked:Object.keys(checks ?? {}).length,
     checks_offered:checksOffered, checks_displayed:checksDisplayed, pending:summary.core.pending, samples};
+  if (Object.values(observations).some(item => Object.hasOwn(item, 'marks'))) {
+    report.operator = operatorTimes(rows, observations);
+  }
+  return report;
 }
