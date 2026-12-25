@@ -175,7 +175,7 @@ export async function openPairedCoreTrial(options, target) {
       Object.keys(options).some(k => !['origin','clientId','socketPath','jwks','stop','report'].includes(k))) {
     throw new Error('invalid Core trial');
   }
-  const core = await (await import('./sample-core.mjs')).openSampleCore();
+  const core = await (await import('./sample-core.mjs')).openSampleCore(options.report);
   try {
     return {core, handle:boundedTrial({...options, paired:true, core}, target === 'live')};
   } catch (error) {

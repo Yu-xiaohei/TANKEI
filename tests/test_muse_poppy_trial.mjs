@@ -121,6 +121,22 @@ test('paired Core: failed submission never advertises acceptance or retries', as
   assert.equal((await send(base, request)).status, 410);
 });
 
+test('paired Core: verify an empty worker and report only the failing stage and stored count',
+  {skip:process.env.TANKEI_POPPY_CORE !== '1', timeout:90000}, async t => {
+    const {openSampleCore} = await import('../scripts/muse-poppy/sample-core.mjs');
+    const events = [];
+    const core = await openSampleCore(entry => events.push(entry));
+    t.after(() => core.close().catch(() => {}));
+    await core.submit('sample-b');
+    assert.deepEqual(events, []);
+    // This exercises the private pipe only. The HTTP layer rejects duplicates before this point.
+    await assert.rejects(core.submit('sample-b'), /disposable Core unavailable/);
+    await assert.rejects(core.submit('sample-a'), /disposable Core unavailable/);
+    await assert.rejects(core.close(), /disposable Core unavailable/);
+    assert.deepEqual(events, [{phase:'core_error', action:'submit', sample:'sample-b',
+      stage:'command', tasks:1, backend:'isolated_core'}]);
+  });
+
 test('paired Core: no timer-generated result on missing proof or execution failure', async t => {
   const finished = [];
   const {send, reports} = await conversationLab(t, true, {

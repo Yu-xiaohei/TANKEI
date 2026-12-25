@@ -5,6 +5,8 @@ import json
 import re
 import secrets
 import sys
+from contextlib import contextmanager
+from types import SimpleNamespace
 from uuid import uuid4
 
 from test_core_startup import CORE
@@ -12,6 +14,22 @@ from test_core_startup import CORE
 
 def emit(**fields):
     print(json.dumps(fields, ensure_ascii=True), flush=True)
+
+
+@contextmanager
+def diagnostics(paired, db):
+    # Inspect the disposable database before teardown. Never forward exception text.
+    state = SimpleNamespace(stage="startup")
+    try:
+        yield state
+    except Exception:
+        if paired:
+            try:
+                count = db.execute("SELECT count(*) FROM tankei.tasks").fetchone()[0]
+            except Exception:
+                count = None
+            emit(failed=state.stage, tasks=count)
+        raise
 
 
 def scheduled(queue, paired):
@@ -36,12 +54,16 @@ def run(paired):
     from test_core_muse import Chat, execute_sample
     from test_core_postgres import serving
 
-    with sandbox() as (db, app, _), serving(app) as (port, _):
+    with (sandbox() as (db, app, _), serving(app) as (port, health),
+          diagnostics(paired, db) as check):
+        if health != (200, {"ready": True}) or db.execute("SELECT count(*) FROM tankei.tasks").fetchone()[0]:
+            raise AssertionError("Expected an empty, ready Core")
         config = Config.read(app, migration=False)
         source = uuid4().hex
         queue, digests = [], {}
         emit(ready=True)
         for expected in ("sample-a", "sample-b"):
+            check.stage = "command"
             line = sys.stdin.readline(1024)
             if paired:
                 if not line:
@@ -61,11 +83,14 @@ def run(paired):
                         or job["requestId"] != sample[-1]):
                     raise AssertionError("Unexpected test input")
             # The fixture owns both identities. A Poppy ID only correlates the response.
+            check.stage = "pair"
             origin = Origin(source, uuid4().hex)
             chat = Chat(origin)
             token = pair(db, source, origin.thread_ref)
             connector = MuseConnector(port, token, origin)
+            check.stage = "submit"
             task_id = connector.submit(chat, job["requestId"], sample)
+            check.stage = "readback"
             status, task = call(port, token, method="GET", path=f"/v1/tasks/{task_id}")
             if (status != 200 or task["task_id"] != task_id or task["state"] != "accepted" or task["goal"] != sample
                     or task["thread_ref"] != origin.thread_ref or task["revision"] != 1):
@@ -74,9 +99,12 @@ def run(paired):
             emit(queued=sample if paired else job["conversationId"])
 
         calls = phones = wrong_origin = 0
+        check.stage = "command"
         for chat, connector, task_id, job in scheduled(queue, paired):
+            check.stage = "execute"
             other, = (entry[0] for entry in queue if entry[0] is not chat)
             outcome = execute_sample(db, config, connector.token, task_id, job["sample"])
+            check.stage = "prepare"
             calls += outcome.tool_calls
             phones += outcome.phone_requests
             try:
@@ -101,8 +129,10 @@ def run(paired):
                 emit(sample=job["sample"], place=result["place"], verification=proof)
             else:
                 emit(conversationId=job["conversationId"], requestId=job["requestId"], place=result["place"])
+            check.stage = "command"
 
         # EOF also ends an incomplete rehearsal. Never execute a missing or cancelled job.
+        check.stage = "audit"
         if sys.stdin.read(1):
             raise AssertionError("Unexpected extra dispatch")
         pending = unconfirmed = 0

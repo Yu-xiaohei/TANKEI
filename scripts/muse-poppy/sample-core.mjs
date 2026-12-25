@@ -8,7 +8,9 @@ const root = resolve(import.meta.dirname, '../..');
 const cwd = join(root, 'services/core');
 const python = join(cwd, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 
-export async function openSampleCore() {
+const stages = new Set(['startup','command','pair','submit','readback','execute','prepare','audit']);
+
+export async function openSampleCore(report = () => {}) {
   const child = spawn(python, ['-B', join(root, 'tests/test_muse_poppy_core.py'), '--paired'],
     {cwd, stdio:['pipe','pipe','ignore'], windowsHide:true});
   const exited = new Promise(resolve => {
@@ -23,23 +25,32 @@ export async function openSampleCore() {
     if (child.stdin.writable) child.stdin.end();
   };
   child.stdin.on('error', stop);
-  async function read(timeout) {
-    let timer;
+  async function read(timeout, action, sample) {
+    let timer, stage = 'pipe', tasks = null;
     try {
       const line = await Promise.race([lines.next(), new Promise((_, reject) => {
-        timer = setTimeout(() => reject(unavailable()), timeout);
+        timer = setTimeout(() => { stage = 'timeout'; reject(unavailable()); }, timeout);
       })]);
-      if (line.done || line.value.length > 1024) throw unavailable();
-      return JSON.parse(line.value);
+      if (line.done) throw unavailable();
+      stage = 'protocol';
+      if (line.value.length > 1024) throw unavailable();
+      const response = JSON.parse(line.value);
+      if ('failed' in response) {
+        if (stages.has(response.failed)) stage = response.failed;
+        if ([0,1,2].includes(response.tasks)) tasks = response.tasks;
+        throw unavailable();
+      }
+      return response;
     } catch {
       stop();
+      report({phase:'core_error', action, sample, stage, tasks, backend:'isolated_core'});
       throw unavailable();
     } finally {
       clearTimeout(timer);
     }
   }
   try {
-    if ((await read(80000)).ready !== true) throw unavailable();
+    if ((await read(80000, 'open')).ready !== true) throw unavailable();
   } catch {
     stop();
     await exited;
@@ -52,7 +63,7 @@ export async function openSampleCore() {
     const result = tail.then(async () => {
       if (failed || !child.stdin.writable) throw unavailable();
       child.stdin.write(`${action} ${sample}\n`);
-      const response = await read(12000);
+      const response = await read(12000, action, sample);
       if (action === 'submit' && response.queued === sample) return;
       if (action === 'finish' && response.sample === sample) {
         return {place:response.place, verification:response.verification};
@@ -70,7 +81,7 @@ export async function openSampleCore() {
         if (child.stdin.writable) child.stdin.end();
         try {
           if (failed) throw unavailable();
-          const summary = await read(30000);
+          const summary = await read(30000, 'close');
           if (!await exited || ![0,1,2].includes(summary.tasks) || ![0,1,2].includes(summary.pending) ||
               summary.pending > summary.tasks || summary.phone_requests !== 0 ||
               [summary.tool_calls, summary.wrong_origin, summary.unconfirmed,
