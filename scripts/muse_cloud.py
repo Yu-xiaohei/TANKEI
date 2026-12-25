@@ -15,7 +15,7 @@ from tankei_core.database import DatabaseError, transaction
 SAMPLES = {"sample-a": "样例地点 A", "sample-b": "样例地点 B"}
 
 
-def _operation(config, source, headers, path):
+def sample_operation(config, source, headers, path):
     # A grant selects a synthetic test slot, never a Muse chat or a user.
     with transaction(config) as conn:
         identity = receipt.identify(conn, headers)
@@ -88,7 +88,7 @@ def create_probe(config, run_id: UUID):
                 return JSONResponse({"error": "invalid"}, 400)
         try:
             status, body = await run_in_threadpool(
-                _operation, config, source, request.headers.getlist("authorization"), request.scope["path"])
+                sample_operation, config, source, request.headers.getlist("authorization"), request.scope["path"])
         except (DatabaseError, ValueError, TypeError, RecursionError):
             status, body = receipt.UNAVAILABLE
         return JSONResponse(body, status)

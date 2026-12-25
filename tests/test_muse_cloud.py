@@ -30,10 +30,13 @@ ROOT = CORE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 
-@contextmanager
 def https_probe(config, run_id):
     from muse_cloud import create_probe
+    return https_server(create_probe(config, run_id))
 
+
+@contextmanager
+def https_server(app):
     prefix = datetime.now().strftime("tmp_a09_tls_%Y%m%d_%H%M%S_")
     with tempfile.TemporaryDirectory(dir=ROOT / ".agent-tmp", prefix=prefix) as directory:
         cert, key = Path(directory) / "localhost.crt", Path(directory) / "localhost.key"
@@ -47,7 +50,7 @@ def https_probe(config, run_id):
             listener.bind((HOST, 0))
             port = listener.getsockname()[1]
             server = uvicorn.Server(uvicorn.Config(
-                create_probe(config, run_id), host=HOST, port=port, ssl_keyfile=str(key),
+                app, host=HOST, port=port, ssl_keyfile=str(key),
                 ssl_certfile=str(cert), access_log=False, log_level="critical", ws="none",
                 proxy_headers=False,
             ))

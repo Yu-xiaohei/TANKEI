@@ -4,7 +4,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：A-09 虚构任务的 [INT-07 联测与 B01 用例](docs/quality/a-09-muse.md#int-07-与-b01)通过，待本人分块确认。** 12 月 25 日 [22:18 轮](docs/quality/a-09-conversations.md#真实双聊计时结果)真实 Muse 双聊经远端隔离 Core 各自取回结果，查回至本人看到回复分别为 A 11.007 秒、B 24.911 秒。四码匹配，未重复执行。[20:59 轮](docs/quality/a-09-conversations.md#真实双聊手动查回) B 需手动补取，自动回报仍不稳定。临时入口已关闭。
+**当前：A-09 正在试验 [Muse 自定义连接器](docs/quality/a-09-custom.md)。** Windows 与 VPS 隔离样例已通过，真实 Muse 的授权频率和定时读取待测。保留原生 Poppy 的虚构任务 [INT-07 联测与 B01 用例](docs/quality/a-09-muse.md#int-07-与-b01)通过结论。12 月 25 日 [22:18 轮](docs/quality/a-09-conversations.md#真实双聊计时结果)真实 Muse 双聊经远端隔离 Core 各自取回结果，查回至本人看到回复分别为 A 11.007 秒、B 24.911 秒。四码匹配，未重复执行。[20:59 轮](docs/quality/a-09-conversations.md#真实双聊手动查回) B 需手动补取，自动回报仍不稳定。临时入口已关闭。
 
 [Muse 原生续接规则](docs/quality/a-09-muse.md#原生续接与回执)限定原私人聊天，不等于服务端能验证聊天身份或收到独立回执。[查回后结束](docs/quality/a-09-conversations.md#查回后结束)仅在隔离环境验证。私人业务往返 `0/2`，启用前仍须验证原聊身份、跨聊隔离和独立回执。虚构任务的 [Muse 逐笔费用](docs/quality/a-09-conversations.md#本轮用量核对)单独记录，不作为通过条件。
 

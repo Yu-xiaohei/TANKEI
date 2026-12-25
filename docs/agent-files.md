@@ -17,6 +17,7 @@
 | `tests/test_core_muse.py` | 长期测试，A-09 合成双会话映射、原会话手动收件、回执失败及去重，实际回环 HTTP 与隔离库 | [分项复现](quality/a-09-muse.md#复现) | 随会话接口、接收和回执契约保留 |
 | `tests/test_core_muse_probe.py` | 长期测试，A-09 两路侧聊合成事件、标识冲突、撤权、限时与关闭；不加载设备 SDK | [分项复现](quality/a-09-muse.md#复现) | 随只读检查与侧聊接口保留 |
 | `tests/test_muse_cloud.py`、`scripts/muse_cloud.py` | A-09 方案 C 独立 HTTPS 实验与专项测试，真实回环 TLS、一次性 PostgreSQL、虚构样例 | [运行条件与命令](quality/a-09-muse.md#方案-c-隔离验证) | 云端接入验证和回归期间保留，不挂载产品接口 |
+| `tests/test_muse_custom.py`、`scripts/muse_custom.py` | A-09 自定义连接器共享授权、固定样例与异步只读查询，独立 HTTPS 和一次性数据库 | [专项复测](quality/a-09-custom.md#隔离复测) | 随 SELF-39 与 INT-36 保留；仅测试进程，临时证书和库随测试释放 |
 | `tests/test_muse_poppy.mjs`、`tests/test_muse_poppy_trial.mjs`、`scripts/muse-poppy/` | A-09 回环 HTTPS、官方测试代理及限时试点；原只读模式不接 Core，双样例模式仅用一次性隔离库 | [定版材料及复现](quality/a-09-poppy.md#复现) | 独立专项保留，不进 Core 或默认离线自检；依赖可按锁文件重建；公网试点仍须另过共用主机准入 |
 | `scripts/muse-poppy/conversations.mjs`、`tests/test_muse_poppy.mjs`、`tests/test_muse_poppy_core.py` | A-09 方案 4 回环对话、断线续读、隔离 Core 反序执行与未签收核对 | [专项命令](quality/a-09-conversations.md#复现) | 随 SELF-11 保留；临时证书、监听和隔离库随测试结束释放；Core 夹具不部署 |
 | `scripts/muse-poppy/sample-core.mjs`、`tests/test_muse_poppy_trial.mjs`、`tests/test_muse_poppy_core.py` | A-09 私有套接字双样例演练，隔离库受理回读、反序执行、关闭与未签收核对 | [隔离 Core 双样例](quality/a-09-conversations.md#隔离-core-双样例) | 仅限短时测试，随 SELF-11 保留；子进程、回环监听和临时库在演练后关闭 |
