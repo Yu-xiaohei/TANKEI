@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
-import {once} from 'node:events';
+import {EventEmitter, once} from 'node:events';
 import {chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer, request} from 'node:http';
 import {createRequire} from 'node:module';
@@ -42,15 +42,29 @@ async function syntheticAgent(agentClientId = clientId, agentOrigin = origin) {
 const base = '/poppy/conversations';
 const sample = text => ({id:id(), message:{author:{type:'agent'}, text}});
 
+function finalCheck(snapshot) {
+  assert.equal(snapshot.closed, true);
+  assert.equal(snapshot.working, false);
+  const end = snapshot.events.at(-1);
+  assert.equal(end.type, 'state');
+  assert.equal(end.closed, true);
+  assert.equal(end.id, snapshot.cursor);
+  assert.equal(snapshot.events.filter(e => e.closed).length, 1);
+  const reply = snapshot.events.at(-2).message;
+  assert.equal(reply.role, 'company');
+  assert.equal(reply.data.state, 'checked');
+  return reply;
+}
+
 async function conversationLab(t, paired = false, core, manual = false) {
   assert.equal(typeof conversations.createConversationTrial, 'function');
   const agent = await syntheticAgent();
   const socketPath = process.platform === 'win32' ? `\\\\.\\pipe\\tmp_tankei_${id()}` :
     `./tmp_tankei_${id()}.sock`;
-  const sid = id(), reports = [], stops = [];
+  const sid = id(), reports = [], stops = [], notices = new EventEmitter();
   let elapsed = 0;
   const config = {origin, clientId, jwks:agent.jwks, socketPath, paired, core, manual, now:() => elapsed,
-    report:r => reports.push(r), stop:reason => stops.push(reason)};
+    report:r => { reports.push(r); notices.emit(r.phase); }, stop:reason => stops.push(reason)};
   assert.throws(() => conversations.createConversationTrial({...config, socketPath:'8888'}));
   assert.throws(() => conversations.createConversationTrial({...config, origin:'https://example.com'}));
   const server = createServer(conversations.createConversationTrial(config));
@@ -62,7 +76,7 @@ async function conversationLab(t, paired = false, core, manual = false) {
     server.closeAllConnections();
     await closed;
   });
-  const send = async (path, body, sub = 'sample') => {
+  const send = async (path, body, sub = 'sample', stream = false) => {
     const method = body ? 'POST' : 'GET';
     const headers = {Host:new URL(origin).host};
     if (path !== discovery && sub) {
@@ -70,19 +84,20 @@ async function conversationLab(t, paired = false, core, manual = false) {
       headers['Poppy-Session'] = await agent.sign(sid, method, path.split('?')[0], sub);
     }
     if (body) headers['Content-Type'] = 'application/json';
+    if (stream) headers.Accept = 'text/event-stream';
     return new Promise((resolve, reject) => {
       // The Core worker enforces its own 12 s deadline. Allow its failure response to arrive.
       const req = request({socketPath, method, path, headers, agent:false, timeout:core ? 15000 : 4000}, res => {
         let raw = '';
         res.setEncoding('utf8').on('data', chunk => { raw += chunk; });
-        res.on('end', () => resolve({status:res.statusCode, body:JSON.parse(raw)}));
+        res.on('end', () => resolve({status:res.statusCode, body:stream ? raw : JSON.parse(raw)}));
       });
       req.on('timeout', () => req.destroy(new Error(`${method} ${path === discovery ? 'discovery' : 'trial'} timeout`)));
       req.on('error', reject);
       req.end(body ? JSON.stringify(body) : undefined);
     });
   };
-  return {send, reports, stops, sid, advance:ms => { elapsed += ms; }};
+  return {send, reports, stops, sid, notice:phase => once(notices, phase), advance:ms => { elapsed += ms; }};
 }
 
 test('paired Core: wait for commit and share the pending submission across retries', async t => {
@@ -269,7 +284,7 @@ test('paired Core: an opt-in status query reads each original event once without
       const [first, retry] = await Promise.all([query(), query()]);
       assert.equal(first.status, 202);
       assert.deepEqual(first, retry);
-      const response = first.body.events.at(-1).message;
+      const response = finalCheck(first.body);
       assert.equal(response.as_of_request, status.id);
       assert.equal(response.data.state, 'checked');
       assert.match(response.data.check, /^[0-9a-f]{20}$/);
@@ -293,6 +308,8 @@ test('paired Core: an opt-in status query reads each original event once without
     const result = reconcileTrial(log);
     assert.equal(result.checked, 2);
     assert.equal(result.checks_offered, 2);
+    assert.equal(result.closed_after_check, 2);
+    assert.equal(result.closures_offered, 2);
     assert.equal(result.displayed, 0);
     assert.equal(result.samples['sample-a'].first_offer, 'before_check');
   });
@@ -325,7 +342,7 @@ test('paired Core: status retrieves a missed completion without prior GET, inclu
     if (chat === b) req.message.as_of_cursor = chat.cursor;
     const reply = await send(url(chat), req);
     assert.equal(reply.status, 202);
-    const last = reply.body.events.at(-1).message;
+    const last = finalCheck(reply.body);
     assert.equal(last.as_of_request, req.id);
     assert.equal(last.data.state, 'checked');
     assert.ok(last.text.includes(originals.get(name)));
@@ -372,14 +389,86 @@ test('paired Core: a completed read is not proof of display; status recovers bot
   const query = () => send(`${path}/messages?wait=1&cursor=${cursor}`, status);
   const response = await query();
   assert.equal(response.status, 202);
-  assert.deepEqual(response.body.events.at(-1).message.data, {state:'checked', check, verification});
+  assert.deepEqual(finalCheck(response.body).data, {state:'checked', check, verification});
   assert.deepEqual(await query(), response);
   assert.deepEqual(calls, [['finish','sample-b'], ['query','sample-b']]);
   assert.deepEqual(reports.filter(r => r.phase.startsWith('check')).map(r => [r.phase, r.elapsed_ms]),
     [['check_started',300000], ['checked',300017], ['check_offered',300017]]);
-  assert.deepEqual(reports.filter(r => r.phase.endsWith('offered')).map(r => r.phase), ['offered','check_offered']);
+  assert.deepEqual(reports.filter(r => r.phase.endsWith('offered')).map(r => r.phase),
+    ['offered','check_offered','closure_offered']);
   assert.equal(JSON.stringify(reports).includes(verification), false);
 });
+
+test('paired Core: a final status ends only its conversation and remains readable without a second query', async t => {
+  const reads = [];
+  const {send, reports, stops} = await conversationLab(t, true, {
+    async submit() {},
+    async finish(name) {
+      return {place:`样例地点 ${name.at(-1).toUpperCase()}`, verification:randomBytes(10).toString('hex')};
+    },
+    async query(name) {
+      reads.push(name);
+      return {place:`样例地点 ${name.at(-1).toUpperCase()}`, check:randomBytes(10).toString('hex')};
+    }
+  }, true);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {body:a} = await send(base + '?wait=1', sample('sample-a'));
+  const {body:b} = await send(base + '?wait=1', sample('sample-b'));
+  t.mock.timers.tick(180000);
+  const path = `${base}/${b.conversation_id}`;
+  const {body:done} = await send(`${path}/events?cursor=${b.cursor}`);
+  assert.equal(done.closed, false);
+  const query = sample('status');
+  const submit = () => send(`${path}/messages`, query);
+  const response = await submit();
+  assert.deepEqual(response, {status:202, body:{conversation_id:b.conversation_id}});
+  assert.equal(reports.some(r => r.phase === 'closure_offered'), false);
+  const read = () => send(`${path}/events?cursor=${done.cursor}`);
+  const {body:result} = await read();
+  assert.equal(finalCheck(result).as_of_request, query.id);
+  assert.deepEqual((await read()).body, result);
+  assert.deepEqual(await submit(), response);
+  assert.deepEqual(await send(`${path}/messages`, sample('status')),
+    {status:409, body:{error:'conversation_closed'}});
+  assert.equal((await send(`${path}/close`, {id:id()})).status, 202);
+  const tail = await send(`${path}/events?cursor=${result.cursor}&wait=2`);
+  assert.deepEqual(tail.body.events, []);
+  assert.equal(tail.body.closed, true);
+  assert.equal(reports.filter(r => r.phase === 'query_closed').length, 1);
+  assert.equal(reports.filter(r => r.phase === 'closure_offered').length, 1);
+  assert.equal(reports.filter(r => r.phase === 'closed').length, 0);
+  assert.equal((await send(`${base}/${a.conversation_id}/events`)).body.closed, false);
+  finalCheck((await send(`${base}/${a.conversation_id}/messages?wait=1`, sample('status'))).body);
+  assert.deepEqual(reads, ['sample-b','sample-a']);
+  assert.deepEqual(stops, []);
+});
+
+test('paired Core: concurrent poll and stream receive the same final reply before closure',
+  {timeout:10000}, async t => {
+    const {send, reports, notice} = await conversationLab(t, true, {
+      async submit() {},
+      async finish() { return {place:'样例地点 B', verification:randomBytes(10).toString('hex')}; },
+      async query() { return {place:'样例地点 B', check:randomBytes(10).toString('hex')}; }
+    }, true);
+    t.mock.timers.enable({apis:['setTimeout']});
+    await send(base + '?wait=1', sample('sample-a'));
+    const {body:b} = await send(base + '?wait=1', sample('sample-b'));
+    t.mock.timers.tick(120000);
+    const path = `${base}/${b.conversation_id}`;
+    const {body:{cursor}} = await send(`${path}/events?cursor=${b.cursor}`);
+    const listening = Promise.all([notice('wait'), notice('stream')]);
+    const poll = send(`${path}/events?cursor=${cursor}&wait=5`);
+    const stream = send(`${path}/events?cursor=${cursor}`, undefined, 'sample', true);
+    await listening;
+    const query = sample('status');
+    const {body:posted} = await send(`${path}/messages?cursor=${cursor}&wait=1`, query);
+    assert.equal(finalCheck(posted).as_of_request, query.id);
+    assert.deepEqual((await poll).body, posted);
+    const frames = (await stream).body.split('\n\n').filter(frame => frame.startsWith('id: '));
+    assert.deepEqual(frames.map(frame => JSON.parse(frame.split('\ndata: ')[1])), posted.events);
+    assert.equal(reports.filter(r => r.phase === 'check_offered').length, 1);
+    assert.equal(reports.filter(r => r.phase === 'closure_offered').length, 1);
+  });
 
 test('paired Core: stop a query closed in flight, including a retry with the same request id', async t => {
   const started = Promise.withResolvers(), gate = Promise.withResolvers();

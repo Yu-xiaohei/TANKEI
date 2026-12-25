@@ -56,13 +56,17 @@ function validMessage(m) {
     Boolean(m.text?.trim() || m.context || m.data);
 }
 
-function append(conversation, event) {
+function append(conversation, ...events) {
   if (conversation.closed) return;
-  const entry = {id:id(), created_at:new Date().toISOString(), ...event};
-  conversation.events.push(entry);
-  if (entry.type === 'state') conversation.closed = entry.closed;
-  for (const notify of conversation.listeners) notify(entry);
+  // A waiting reader must see the final reply and its terminal state together.
+  const entries = events.map(event => ({id:id(), created_at:new Date().toISOString(), ...event}));
+  conversation.events.push(...entries);
+  const last = entries.at(-1);
+  if (last.type === 'state') conversation.closed = last.closed;
+  for (const notify of conversation.listeners) notify(entries);
 }
+
+const closedState = {type:'state', handoff:'none', responder:'agent', closed:true};
 
 function reply(conversation, request, text, state, verification) {
   if (conversation.closed || conversation.trial?.expired()) return;
@@ -107,7 +111,12 @@ function snapshot(c, start) {
 // A query response and a concurrent events reader can carry the same event.
 // Count the first offer only. Neither path is an acknowledgement.
 function offered(c, event) {
-  if (!c.trial || event.message?.role !== 'company') return;
+  if (!c.trial) return;
+  if (event.type === 'state' && event.closed && c.finalQuery && !c.closureOffered) {
+    c.closureOffered = true;
+    c.trial.record(c, 'closure_offered');
+  }
+  if (event.message?.role !== 'company') return;
   const {verification, check} = event.message.data;
   if (verification && !c.offered) {
     c.offered = true;
@@ -146,8 +155,8 @@ function readEvents(res, c, start, stream, wait) {
     if (stream) res.end();
     else json();
   };
-  const notify = event => {
-    if (stream) res.write(frame(event));
+  const notify = entries => {
+    if (stream) for (const event of entries) res.write(frame(event));
     if (!stream || c.closed) finish();
   };
   const cap = c.trial ? 25 : 5;
@@ -338,7 +347,10 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
     // Session JWT replay is rejected above. A fresh JWT with the same logical request is a retry.
     const key = `${owner}:${body.id}`;
     const prior = requests.get(key);
-    if (checking && c.closed) return closed();
+    // A successful final query can be replayed by request id. An interrupted one cannot.
+    if (checking && c.closed && body.id !== c.finalQuery) {
+      return send(res, 409, {error:'conversation_closed'});
+    }
     if (prior) {
       if (pathname !== prior.pathname || !isDeepStrictEqual(body, prior.body)) {
         return fail('request_id_conflict', 409);
@@ -419,14 +431,15 @@ function handler({origin, clientId, jwks, dispatch}, accepts, trial) {
       accept();
     } else {
       if (Object.keys(body).length !== 1) return invalid('action_fields');
-      if (action === 'close') {
+      if (action === 'close' && !c.closed) {
         trial?.record(c, 'closed');
-        append(c, {type:'state', handoff:'none', responder:'agent', closed:true});
+        append(c, closedState);
       }
       if (action === 'handoff') reply(c, body.id, '测试期间无人工接入。', 'unsupported');
     }
     const status = action === 'start' ? 201 : 202;
     const response = query.has('wait') ? snapshot(c, start) : {conversation_id:c.id};
+    if (action === 'close') response.events?.forEach(e => offered(c, e));
     requests.set(key, {pathname, body, status, response});
     return send(res, status, response);
   };
@@ -444,9 +457,13 @@ async function recheck(c, body, wait, start, verification) {
     const data = {state:'checked', check, verification};
     const text = `${place}，查回码 ${check}，完成核对码 ${verification}`;
     c.trial.record(c, 'checked', check);
-    append(c, {type:'message', message:{...body.message, role:'user', id:body.id}});
-    append(c, {type:'message', message:{id:id(), role:'company', author:{type:'agent'},
-      as_of_request:body.id, text, data}});
+    c.finalQuery = body.id;
+    c.trial.record(c, 'query_closed');
+    append(c,
+      {type:'message', message:{...body.message, role:'user', id:body.id}},
+      {type:'message', message:{id:id(), role:'company', author:{type:'agent'},
+        as_of_request:body.id, text, data}},
+      closedState);
     const response = wait ? snapshot(c, start) : {conversation_id:c.id};
     response.events?.forEach(e => offered(c, e));
     return {status:202, response};

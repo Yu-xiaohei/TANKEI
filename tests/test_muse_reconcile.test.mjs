@@ -79,6 +79,31 @@ test('a worker check without a response cannot count as a displayed check', () =
   assert.equal(result.samples[a].accepted_to_check_offer_ms, null);
 });
 
+test('protocol closure may be fetched later and is not receipt or display evidence', () => {
+  const check = '3'.repeat(64);
+  const log = phases => fixture(rows => {
+    rows.at(-1).core.checks = {[a]:check};
+    rows.splice(-1, 0, ...phases.map((phase, n) => ({
+      phase, sample:a, elapsed_ms:25 + n, backend:'isolated_core',
+      ...(['checked','check_offered'].includes(phase) ? {digest:check} : {})
+    })));
+  });
+  const done = ['check_started','checked','query_closed'];
+  const late = [...done, 'read','check_offered','closure_offered','read'];
+  const beforeRead = reconcileTrial(log(done));
+  assert.equal(beforeRead.closed_after_check, 1);
+  assert.equal(beforeRead.closures_offered, 0);
+  const afterRead = reconcileTrial(log(late));
+  assert.equal(afterRead.closures_offered, 1);
+  assert.equal(afterRead.checks_displayed, 0);
+  assert.equal(afterRead.pending, 2);
+  for (const broken of [
+    ['query_closed', 'checked'], [...done, 'closure_offered'],
+    [...late, 'query_closed'], [...late, 'closure_offered'], [...late, 'closed'],
+    ['checked','check_offered','closure_offered']
+  ]) assert.throws(() => reconcileTrial(log(broken)), /invalid trial/);
+});
+
 test('same-millisecond fallback uses event order, not a guessed display time', () => {
   const check = '3'.repeat(64);
   const log = (change = () => {}) => fixture(rows => {

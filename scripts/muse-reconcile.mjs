@@ -88,6 +88,8 @@ export function reconcileTrial(log, observations = {}) {
       rows.set(sample, {accepted:at, commit_ms});
       order.unshift(sample);
     } else if (!row || row.closed) invalid();
+    else if (row.queryClosed &&
+        !['read','wait','stream','offered','check_offered','closure_offered'].includes(phase)) invalid();
     else if (phase === 'closed') row.closed = true;
     else if (['read', 'wait', 'stream'].includes(phase)) row.queried = true;
     else if (phase === 'query_not_ready' && row.completed === undefined) continue;
@@ -109,10 +111,16 @@ export function reconcileTrial(log, observations = {}) {
       if (row.completed === undefined || row.checked || !digest || digest !== checks?.[sample]) invalid();
       row.checked = true;
       if (row.checkStarted !== undefined) row.checkProcessing = at - row.checkStarted;
+    } else if (phase === 'query_closed') {
+      if (!row.checked || row.checkStarted === undefined || row.checkOffered !== undefined) invalid();
+      row.queryClosed = true;
     } else if (phase === 'check_offered') {
       if (!row.checked || row.offered === undefined || row.checkOffered !== undefined ||
           digest !== checks[sample]) invalid();
       row.checkOffered = at;
+    } else if (phase === 'closure_offered') {
+      if (!row.queryClosed || row.checkOffered === undefined || row.closureOffered) invalid();
+      row.closureOffered = true;
     } else invalid();
   }
   if (rows.size !== 2) invalid();
@@ -151,7 +159,10 @@ export function reconcileTrial(log, observations = {}) {
       extra_charge:seen?.extra_charge ?? null};
   }
   const report = {displayed:Object.keys(observations).length, checked:Object.keys(checks ?? {}).length,
-    checks_offered:checksOffered, checks_displayed:checksDisplayed, pending:summary.core.pending, samples};
+    checks_offered:checksOffered, checks_displayed:checksDisplayed,
+    closed_after_check:[...rows.values()].filter(row => row.queryClosed).length,
+    closures_offered:[...rows.values()].filter(row => row.closureOffered).length,
+    pending:summary.core.pending, samples};
   if (Object.values(observations).some(item => Object.hasOwn(item, 'marks'))) {
     report.operator = operatorTimes(rows, observations);
   }

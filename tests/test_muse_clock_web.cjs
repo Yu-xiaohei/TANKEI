@@ -37,6 +37,7 @@ async function verify(browser) {
   await shot('start');
   await click('a','copy');
   assert.match(await copied(), /sample-a/);
+  assert.match(await copied(), /旧对话未结束或状态不明.*停止/);
   assert.doesNotMatch(await copied(), /sample-b/);
   await step(500);
   await click('a','sent');
@@ -67,6 +68,8 @@ async function verify(browser) {
   await click('b','ask');
   assert.equal(await ready.isDisabled(), true);
   assert.match(await copied(), /status/);
+  assert.match(await copied(), /结束状态未知/);
+  assert.match(await copied(), /不另发关闭请求/);
   assert.doesNotMatch(await copied(), /sample-|https:/);
   await step(500);
   await click('b','asked');
