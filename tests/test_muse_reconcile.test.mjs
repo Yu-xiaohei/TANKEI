@@ -194,6 +194,43 @@ test('paired marks measure user-observed intervals separately from service times
   assert.equal(reconcileTrial(log, seen).operator, undefined);
 });
 
+test('sample review needs the observed place, both matching codes and manual lookup timing', () => {
+  const {log, observed} = timedPair();
+  assert.equal(reconcileTrial(log, observed).timed_sample_lookups, 0);
+  observed[a].place = '样例地点 A';
+  assert.equal(reconcileTrial(log, observed).timed_sample_lookups, 1);
+  observed[b].place = '样例地点 B';
+  observed[a].submission_attempts = 2;
+  const report = reconcileTrial(log, observed);
+  assert.equal(report.timed_sample_lookups, 2);
+  assert.equal(report.pending, 2);
+  assert.equal(report.operator.samples[a].first_seen_ms, null);
+  assert.equal(report.samples[a].display_ms, null);
+  assert.doesNotMatch(JSON.stringify(report), /样例地点|[0-9a-f]{64}/);
+  delete observed[a].marks;
+  delete observed[a].submission_attempts;
+  delete observed[b].marks;
+  assert.equal(reconcileTrial(log, observed).timed_sample_lookups, 0);
+});
+
+test('sample review rejects mismatched places, mismatched checks and unrecognized inputs', () => {
+  for (const change of [
+    r => { r[b].place = r[a].place; },
+    r => { r[a].place = 'unrelated'; },
+    r => { r[b].place = null; },
+    r => { r[a].check_digest = r[b].check_digest; },
+    r => { delete r[b].check_digest; },
+    r => { r[b].receipt = true; }
+  ]) {
+    const {log, observed} = timedPair();
+    observed[a].place = '样例地点 A';
+    observed[b].place = '样例地点 B';
+    assert.equal(reconcileTrial(log, observed).timed_sample_lookups, 2);
+    change(observed);
+    assert.throws(() => reconcileTrial(log, observed), /^Error: invalid observation$/);
+  }
+});
+
 test('operator send order is distinct from arrival order and ties are indeterminate', () => {
   const {log, observed} = timedPair();
   observed[a].marks.sent = 112;

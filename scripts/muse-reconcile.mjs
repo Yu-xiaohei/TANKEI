@@ -2,7 +2,8 @@
 // This module cannot issue a request, acknowledge an event, or change the work board.
 import {isDeepStrictEqual} from 'node:util';
 
-const names = ['sample-a', 'sample-b'];
+const places = {'sample-a':'样例地点 A', 'sample-b':'样例地点 B'};
+const names = Object.keys(places);
 const invalid = () => { throw new Error('invalid trial'); };
 const duration = n => Number.isSafeInteger(n) && n >= 0;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -139,7 +140,8 @@ export function reconcileTrial(log, observations = {}) {
     const seen = Object.hasOwn(observations, name) ? observations[name] : undefined;
     if (Object.hasOwn(observations, name) && (!record(seen) || !Object.hasOwn(seen, 'digest') ||
         seen.digest !== digests[name] || Object.keys(seen).some(key =>
-          !['digest', 'check_digest', 'display_ms', 'check_display_ms', 'membership', 'extra_charge', 'marks', 'submission_attempts'].includes(key)) ||
+          !['digest', 'check_digest', 'place', 'display_ms', 'check_display_ms', 'membership', 'extra_charge', 'marks', 'submission_attempts'].includes(key)) ||
+        (Object.hasOwn(seen, 'place') && seen.place !== places[name]) ||
         (Object.hasOwn(seen, 'submission_attempts') &&
           (!record(seen.marks) || !Number.isSafeInteger(seen.submission_attempts) || seen.submission_attempts < 1)) ||
         (seen.check_digest != null && (checkOffered === undefined || seen.check_digest !== checks?.[name])) ||
@@ -159,12 +161,16 @@ export function reconcileTrial(log, observations = {}) {
       extra_charge:seen?.extra_charge ?? null};
   }
   const report = {displayed:Object.keys(observations).length, checked:Object.keys(checks ?? {}).length,
-    checks_offered:checksOffered, checks_displayed:checksDisplayed,
+    checks_offered:checksOffered, checks_displayed:checksDisplayed, timed_sample_lookups:0,
     closed_after_check:[...rows.values()].filter(row => row.queryClosed).length,
     closures_offered:[...rows.values()].filter(row => row.closureOffered).length,
     pending:summary.core.pending, samples};
   if (Object.values(observations).some(item => Object.hasOwn(item, 'marks'))) {
     report.operator = operatorTimes(rows, observations);
+    // Only evidence coverage. This cannot verify a platform identity or issue a receipt.
+    report.timed_sample_lookups = names.filter(name =>
+      Object.hasOwn(observations[name], 'place') && samples[name].check_displayed &&
+      duration(report.operator.samples[name].lookup_seen_ms)).length;
   }
   return report;
 }
