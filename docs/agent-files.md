@@ -50,6 +50,7 @@
 | `tests/test_core_device_flow.py` | A-11 持久绑定、身份认证、opaque binding_ref、连接代次与只读上报隔离闭环 | `services/core/` 下运行 `test_core_device_*.py` | 随 A-11 闭环保留；不替代真实 Core/WSS 联测 |
 | `tests/test_core_device_safety.py` | A-11 停机闩锁、未确认回执、终态、冻结与不可重连复活回归 | `services/core/` 下运行 `test_core_device_*.py` | 随安全闩锁保留；不替代真机急停验收 |
 | `tests/test_core_device_transport.py` | A-11 连接/心跳/读数帧严格解析、设备身份、绑定、代次与急停阻断回归 | `services/core/` 下运行 `test_core_device_transport.py` | 随离线传输适配器保留；不替代 WSS 或真机联测 |
+| `tests/test_core_device_gateway.py` | A-11 异步 socket 接受、最小状态回包、拒绝/停机/断开关闭边界 | `services/core/` 下运行 `test_core_device_gateway.py` | 随异步网关边界保留；未注册真实 WSS |
 | `tests/test_core_device_report.py` | A-11 设备连接代次、心跳、序号、读数新鲜度、撤销与冻结回归 | `services/core/` 下运行 `test_core_device_*.py` | 随设备上报模块保留 |
 | `tests/test_web_component_integration.test.mjs` | Web 只读状态组件接入共享设计 tokens、圆角 surface 和焦点语义 | `node --test tests/test_web_component_integration.test.mjs` | 随 Web 组件接入保留 |
 | `tests/test_device_snapshot_mapping.test.mjs` | A-11 Web 快照映射，连接状态、缺测/零值、过期读数与摘要兼容结构 | `node --test tests/test_device_snapshot_mapping.test.mjs` | 随 Web 状态映射保留 |
