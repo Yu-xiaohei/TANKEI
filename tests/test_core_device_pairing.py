@@ -32,7 +32,7 @@ class PairingTest(unittest.TestCase):
         return self.book.lookup(self.ref, session=self.owner)
 
     def test_local_pairing_module_has_an_independent_version(self):
-        self.assertEqual(MODULE_VERSIONS.get("device_pairing"), "v0.1.0.0-alpha010.4.1226")
+        self.assertEqual(MODULE_VERSIONS.get("device_pairing"), "v0.1.0.0-alpha010.5.1226")
 
     def test_only_current_owner_can_review_and_confirm_the_exact_target(self):
         self.assertEqual(self.request(), "pending")

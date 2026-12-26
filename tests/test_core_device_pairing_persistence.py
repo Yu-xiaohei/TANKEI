@@ -41,6 +41,7 @@ class PairingPersistenceTest(unittest.TestCase):
             row = ledger.lookup(self.ref, now=self.now)
             self.assertEqual(row.state, "bound")
             self.assertIsInstance(row.binding_ref, UUID)
+            self.assertEqual(ledger.lookup_binding(row.binding_ref, now=self.now), row)
 
     def test_credential_is_consumed_once_across_reopened_instances(self):
         with self.open() as ledger:
@@ -78,6 +79,17 @@ class PairingPersistenceTest(unittest.TestCase):
                           credential=secrets.token_urlsafe(32), now=self.now)
             self.assertEqual(ledger.freeze(), "frozen")
             self.assertEqual(ledger.lookup(other, now=self.now).state, "frozen")
+
+    def test_binding_lookup_rejects_unknown_or_revoked_marker(self):
+        with self.open() as ledger:
+            self.assertIsNone(ledger.lookup_binding(UUID(int=99), now=self.now))
+            ledger.create(self.ref, "sample-a", self.deadline,
+                          credential=self.credential, now=self.now)
+            ledger.decide(self.ref, "sample-a", "confirm", now=self.now)
+            ledger.bind(self.ref, self.credential, now=self.now)
+            marker = ledger.lookup(self.ref, now=self.now).binding_ref
+            self.assertEqual(ledger.revoke(self.ref), "revoked")
+            self.assertIsNone(ledger.lookup_binding(marker, now=self.now))
 
     def test_invalid_values_do_not_create_records(self):
         with self.open() as ledger:

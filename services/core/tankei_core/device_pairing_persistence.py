@@ -156,6 +156,24 @@ class PersistentBindingLedger:
             row = self._row(pair_ref)
         return self._record(row)
 
+    def lookup_binding(self, binding_ref: UUID, *, now: datetime) -> BindingRecord | None:
+        """Resolve an opaque binding marker without exposing the pair reference."""
+        if not self._valid_ref(binding_ref):
+            return None
+        try:
+            _timestamp(now)
+        except ValueError:
+            return None
+        row = self._db.execute(
+            """
+            SELECT pair_ref, target, expires_at, state, binding_ref
+            FROM pair_bindings
+            WHERE binding_ref = ? AND state = 'bound'
+            """,
+            (str(binding_ref),),
+        ).fetchone()
+        return self._record(row)
+
     def decide(self, pair_ref: UUID, target: str, choice: str, *, now: datetime) -> str:
         states = {"confirm": "confirmed", "reject": "rejected", "cancel": "cancelled"}
         if type(target) is not str or choice not in states:
@@ -234,7 +252,11 @@ class PersistentBindingLedger:
                 self._db.execute("ROLLBACK")
                 return "denied"
             self._db.execute(
-                "UPDATE pair_bindings SET state = 'revoked', credential_digest = NULL WHERE pair_ref = ?",
+                """
+                UPDATE pair_bindings
+                SET state = 'revoked', credential_digest = NULL, binding_ref = NULL
+                WHERE pair_ref = ?
+                """,
                 (str(pair_ref),),
             )
             self._db.execute("COMMIT")
@@ -249,7 +271,7 @@ class PersistentBindingLedger:
             self._db.execute(
                 """
                 UPDATE pair_bindings
-                SET state = 'frozen', credential_digest = NULL
+                SET state = 'frozen', credential_digest = NULL, binding_ref = NULL
                 WHERE state IN ('pending', 'confirmed', 'bound')
                 """
             )

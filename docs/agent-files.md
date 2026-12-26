@@ -47,6 +47,7 @@
 | `tests/test_core_device_pairing.py` | A-11 申请状态、时效、独立确认与撤销，并发和异常回归 | [专项复现](quality/a-11-pairing.md) | 随配对模块保留 |
 | `tests/test_core_device_identity.py` | A-11 设备持有证明、版本、nonce、防重放、过期、撤销与冻结回归 | `services/core/` 下运行 `test_core_device_*.py` | 随身份模块保留；当前为隔离 HMAC 契约 |
 | `tests/test_core_device_pairing_persistence.py` | A-11 本地 SQLite 跨实例绑定、单次凭据消费、过期、撤销与冻结回归 | `services/core/` 下运行 `test_core_device_*.py` | 随持久绑定原型保留；不替代 PostgreSQL 联测 |
+| `tests/test_core_device_flow.py` | A-11 持久绑定、身份认证、opaque binding_ref、连接代次与只读上报隔离闭环 | `services/core/` 下运行 `test_core_device_*.py` | 随 A-11 闭环保留；不替代真实 Core/WSS 联测 |
 | `tests/test_core_device_report.py` | A-11 设备连接代次、心跳、序号、读数新鲜度、撤销与冻结回归 | `services/core/` 下运行 `test_core_device_*.py` | 随设备上报模块保留 |
 | `tests/test_web_component_integration.test.mjs` | Web 只读状态组件接入共享设计 tokens、圆角 surface 和焦点语义 | `node --test tests/test_web_component_integration.test.mjs` | 随 Web 组件接入保留 |
 | `tests/test_device_snapshot_mapping.test.mjs` | A-11 Web 快照映射，连接状态、缺测/零值、过期读数与摘要兼容结构 | `node --test tests/test_device_snapshot_mapping.test.mjs` | 随 Web 状态映射保留 |

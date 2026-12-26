@@ -1,6 +1,6 @@
 # A-11 · N8P 配对申请与本人决定
 
-2026-12-26 14:42 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.4.1226`。
+2026-12-26 14:52 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.5.1226`。
 
 **[DEV-11](../work/development.md#dev-11) 进行中。** 当前可在本地核对一份申请如何登记、由谁确认、何时失效，以及收不到结果时如何查证。已补充一次性凭据摘要、确认后单次 `bind()` 消费、opaque `binding_ref`、绑定后的撤销/冻结失效和错误凭据拒绝。`confirmed` 只表示记录了模拟本人的决定，不代表设备已在线或有执行权。[分项版本](../../services/core/tankei_core/__init__.py)独立登记，尚未接入 Core 进程；进程版本仍为 `v0.1.0.0-alpha009.2.1223`。
 
@@ -40,6 +40,10 @@ Windows x64、CPython 3.13.13。在已有[项目独立环境](../../services/cor
 - Web `mapDeviceSnapshot` 与 Android `DeviceReportState`：统一 `connecting / online / stale`、缺测、零值、采样过期、旧 `generation` 和重复/倒序 `seq` 的只读映射。
 
 身份、上报与持久化专项共 35 项通过；Web 现有摘要、代次和映射 11 项通过；Android 纯 Java 状态模型用 `javac -Xlint:all` 编译通过。仍未接入 Core 路由、WSS、PostgreSQL 迁移、N8P 真机或急停闭环。
+
+## DEV-11 / DEV-12 · 隔离闭环
+
+新增 `test_core_device_flow.py`，以本地 SQLite 绑定记录串接设备身份、opaque `binding_ref`、连接代次与只读上报。覆盖确认后认证和读数、撤销后旧流阻断、错设备拒绝、新代次重置序号。该闭环 4 项通过，A-11 Core 专项累计 40 项通过。
 
 ## P 组实测
 
