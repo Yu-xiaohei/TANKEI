@@ -43,3 +43,13 @@
 **信任边界。** 自定义连接器的 API 鉴权、聊天中填写的编号、设备订阅中的 `message.user` 都不能单独构造可信 `Origin`。只读侧聊检查不实现 `Conversation`，也不能把设备发送应答转成 `Receipt`。平台无可信绑定时不开放任务提交、查询和确认，不以定时轮询替代验证。见[接入方案核查](../docs/quality/a-09-muse.md#接入方案核查)。
 
 [方案 C 的 HTTPS 实验](../docs/quality/a-09-muse.md#方案-c-隔离验证)有两份独立样例授权，每份只产生一个受理号。另设[连接级授权](../docs/quality/a-09-muse.md#共享连接实验)，只允许即时核对，不接受正文或查询参数，不得复用返回的标记查询任务。两类授权不能混用。这些都是本机实验，不是产品接口，不改变以上契约。
+
+## A-11 设备连接帧（离线适配器）
+
+`services/core/tankei_core/device_transport.py` 当前只提供离线帧适配，不注册公网或本机 WSS 路由。后续网络处理器必须先把单帧限制在 8192 字节，再交给该适配器；适配器拒绝重复 JSON 字段、未知字段、非对象和无效 UTF-8。
+
+连接帧固定字段为 `binding_ref`、`device_id`、`generation`、`nonce`、`signature`。Core 先用 opaque `binding_ref` 查询有效绑定，再用设备持有证明核对 `device_id`、`generation`、`nonce` 和签名；两者任一失败都不创建连接状态。
+
+心跳帧固定为 `kind=heartbeat`、`device_id`、`generation`、`seq`；读数帧固定为 `kind=report`、上述字段和 `metrics`。`metrics` 每项必须是 `{value, sampled_at}`，`sampled_at` 使用带时区的 ISO-8601 字符串。当前代次或设备不匹配、倒序/重复序号、过期身份、撤销或急停闩锁均拒绝。停机请求未收到设备回执时仍保持 `stop_requested`，不允许通过重连恢复上报。
+
+本节是 WSS 接入前的离线契约，不代表已开放网络端点、证书策略或真机兼容性。
