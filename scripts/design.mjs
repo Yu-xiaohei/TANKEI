@@ -54,15 +54,17 @@ function validate({ colors, type, space, touch }) {
 }
 
 function palette(colors, manual) {
-  const block = (mode, selector, indent = '') => {
+  const block = (mode, selector, indent = '', extras = []) => {
     const properties = Object.entries(colors[mode]).map(([key, value]) => `--${key}: ${value};`);
-    return [`${selector} {`, `  color-scheme: ${mode};`, ...properties.map(p => `  ${p}`), '}']
+    return [`${selector} {`, `  color-scheme: ${mode};`, ...properties.map(p => `  ${p}`),
+      ...extras.map(p => `  ${p}`), '}']
       .map(line => `${indent}${line}\n`).join('');
   };
-  return block('light', manual ? ':root, :root[data-theme="light"]' : ':root') +
+  const extras = manual ? ['--surface-radius: var(--tk-radius-md);'] : [];
+  return block('light', manual ? ':root, :root[data-theme="light"]' : ':root', '', extras) +
     '@media (prefers-color-scheme: dark) {\n' +
-    block('dark', manual ? ':root:not([data-theme])' : ':root', '  ') + '}\n' +
-    (manual ? block('dark', ':root[data-theme="dark"]') : '') + read('frost.css');
+    block('dark', manual ? ':root:not([data-theme])' : ':root', '  ', extras) + '}\n' +
+    (manual ? block('dark', ':root[data-theme="dark"]', '', extras) : '') + read('frost.css');
 }
 
 export function designOutputs({ colors, type, space, touch }) {
@@ -93,7 +95,22 @@ export function designOutputs({ colors, type, space, touch }) {
   html .frost { background: var(--paper); backdrop-filter: none; }
 }
 `;
-  outputs.set('apps/web/theme.css', `${palette(colors, true)}${contrast}:root {\n${css.join('\n')}\n}\n`);
+  const componentBridge = `/* Existing status views consume the shared component foundation without changing their data contract. */
+:where(#summary, .identity, .detail, .readings) {
+  border-radius: var(--surface-radius);
+}
+
+:where(.identity, .detail, .readings) {
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+}
+
+:where(button, select, input):focus-visible {
+  outline-color: color-mix(in srgb, var(--accent) 52%, transparent);
+}
+`;
+  outputs.set('apps/web/theme.css',
+    `@import url("../../packages/design/components.css");\n\n${palette(colors, true)}${contrast}${componentBridge}:root {\n${css.join('\n')}\n}\n`);
   return outputs;
 }
 

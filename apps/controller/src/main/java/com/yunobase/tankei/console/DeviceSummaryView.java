@@ -5,6 +5,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -141,6 +142,10 @@ public final class DeviceSummaryView extends LinearLayout {
             addView(rule, MATCH_PARENT, 1);
         }
         LinearLayout block = group(this, true);
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(getContext().getColor(R.color.tk_paper));
+        surface.setCornerRadius(getResources().getDimension(R.dimen.tk_radius_md));
+        block.setBackground(surface);
         block.setPadding(0, inset, 0, inset);
         block.setScreenReaderFocusable(true);
         return block;

@@ -1,3 +1,5 @@
+@import url("../../packages/design/components.css");
+
 :root, :root[data-theme="light"] {
   color-scheme: light;
   --bg: #f5f5f5;
@@ -11,6 +13,7 @@
   --on-accent: #111111;
   --action-text: #195996;
   --soft: #e5f2ff;
+  --surface-radius: var(--tk-radius-md);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
@@ -26,6 +29,7 @@
     --on-accent: #111111;
     --action-text: #a6d2ff;
     --soft: #20354a;
+    --surface-radius: var(--tk-radius-md);
   }
 }
 :root[data-theme="dark"] {
@@ -41,6 +45,7 @@
   --on-accent: #111111;
   --action-text: #a6d2ff;
   --soft: #20354a;
+  --surface-radius: var(--tk-radius-md);
 }
 @supports (backdrop-filter: blur(1px)) {
   @media not (prefers-reduced-transparency: reduce) {
@@ -56,6 +61,19 @@
 }
 @media (prefers-contrast: more) and (forced-colors: none) {
   html .frost { background: var(--paper); backdrop-filter: none; }
+}
+/* Existing status views consume the shared component foundation without changing their data contract. */
+:where(#summary, .identity, .detail, .readings) {
+  border-radius: var(--surface-radius);
+}
+
+:where(.identity, .detail, .readings) {
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+}
+
+:where(button, select, input):focus-visible {
+  outline-color: color-mix(in srgb, var(--accent) 52%, transparent);
 }
 :root {
   --size-display: 1.875rem;
