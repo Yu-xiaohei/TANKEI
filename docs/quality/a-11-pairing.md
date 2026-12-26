@@ -105,3 +105,7 @@ PASS: 9 native scenarios + strict device frames, late responses, missing fields,
 ## Core 应用工厂门禁
 
 新增 `create_app()` 与 `register_device_routes()`。默认 `tankei_core.server.serve()` 不注册 `/v1/devices/connect`；只有显式注入 `device_transport_factory` 才会加入 WebSocket 路由。`test_core_server_app.py` 覆盖默认关闭与显式开启两种状态，避免部署时因导入模块而误开放设备入口。
+
+## VPS 接入条件只读核对
+
+2026-12-26 23:57 北京时间只读核对 `yuno-prod`：公网 80/443 由 Nginx 提供，PostgreSQL 仅监听本机 5432，现有 `dev.tankei.yunobase.com` server 块仅提供静态进度页；未发现 TANKEI Core 服务、设备 WSS 监听或 `/v1/devices/connect` 反向代理。该核对未改 Nginx、systemd、数据库或证书，当前仍不能安排真机连接。
