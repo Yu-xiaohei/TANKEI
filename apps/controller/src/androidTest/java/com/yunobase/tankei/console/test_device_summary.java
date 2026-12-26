@@ -9,11 +9,13 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 
 // Platform-only runner: exercise the installed Activity and actual native text nodes.
 public final class test_device_summary extends Instrumentation {
@@ -25,6 +27,7 @@ public final class test_device_summary extends Instrumentation {
     @Override public void onStart() {
         Bundle results = new Bundle();
         checkReportState();
+        checkDeviceFrames();
         Activity activity = startActivitySync(new Intent(getTargetContext(), DesignBaselineActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         waitForIdleSync();
@@ -81,7 +84,8 @@ public final class test_device_summary extends Instrumentation {
                 a.remove("access");
                 view.accept(view.select(a), old);
                 check(text(view).equals("暂无查看权限"), "Access must be explicit");
-                results.putString("stream", "PASS: 9 native scenarios, late responses, missing fields, access and report boundaries\n");
+                results.putString("stream",
+                        "PASS: 9 native scenarios + strict device frames, late responses, missing fields, access and report boundaries\n");
             } catch (Throwable error) {
                 results.putString("error", android.util.Log.getStackTraceString(error));
             } finally {
@@ -106,6 +110,37 @@ public final class test_device_summary extends Instrumentation {
         check(!state.accept(0, 9, 1_100, readings), "Old generation");
         check(state.accept(2, 0, 2_100, Collections.emptyMap()), "New generation");
         check(state.connectionAt(2_100, 0) == DeviceReportState.Connection.ONLINE, "New generation online");
+    }
+
+    private void checkDeviceFrames() {
+        final String secret = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_-abcde";
+        DeviceReportClient client = new DeviceReportClient(
+                "device-emulator01", "11111111-1111-4111-8111-111111111111", 2, secret);
+        try {
+            JSONObject connect = new JSONObject(client.connectFrame());
+            check(connect.length() == 5, "Connect fields");
+            check("device-emulator01".equals(connect.getString("device_id")), "Connect device");
+            check(connect.getLong("generation") == 2, "Connect generation");
+            check(connect.getString("nonce").length() >= 16, "Connect nonce");
+            check(connect.getString("signature").matches("[0-9a-f]{64}"), "Connect signature");
+
+            JSONObject heartbeat = new JSONObject(client.heartbeatFrame());
+            check("heartbeat".equals(heartbeat.getString("kind")), "Heartbeat kind");
+            check(heartbeat.getLong("seq") == 1, "Heartbeat sequence");
+
+            Map<String, DeviceReportClient.Reading> metrics = new LinkedHashMap<>();
+            metrics.put("battery", new DeviceReportClient.Reading("0", 1_000));
+            JSONObject report = new JSONObject(client.reportFrame(metrics));
+            check("report".equals(report.getString("kind")), "Report kind");
+            check(report.getLong("seq") == 2, "Report sequence");
+            JSONObject battery = report.getJSONObject("metrics").getJSONObject("battery");
+            check("0".equals(battery.getString("value")), "Zero metric");
+            check("1970-01-01T00:00:01Z".equals(battery.getString("sampled_at")),
+                    "UTC sampled time");
+            check(client.sequence() == 2, "Sequence accessor");
+        } catch (JSONException error) {
+            throw new AssertionError("Invalid generated device frame", error);
+        }
     }
 
     private String text(View view) {

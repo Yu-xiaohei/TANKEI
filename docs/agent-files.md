@@ -2,6 +2,7 @@
 
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
+| `apps/controller/src/main/java/com/yunobase/tankei/console/DeviceReportClient.java`、`apps/controller/src/androidTest/java/com/yunobase/tankei/console/test_device_summary.java` | A-11 长期测试，Android 端严格连接、心跳、读数帧序列化与原生状态回归；不打开网络 | `gradle --offline --no-daemon --max-workers=2 -Pandroid.aapt2FromMavenOverride=... assembleDebug assembleDebugAndroidTest` 后安装两份 APK，运行 `am instrument -w com.yunobase.tankei.console.alpha.test/com.yunobase.tankei.console.test_device_summary` | 随 A-11 真机接入保留；真实 WSS 接入后继续复用协议测试 |
 | `tests/test_task_receipt.test.mjs` | 长期测试，受理、重复和隔离示例 | `node --test tests/test_task_receipt.test.mjs` | 接收协议变更一起更新；真实测试覆盖后评估替代 |
 | `tests/test_muse_reconcile.test.mjs` | 长期测试，A-09 双聊事件、执行汇总与外部观察离线核对 | `node --test tests/test_muse_reconcile.test.mjs` | 随限时试点日志格式保留；仅合成数据 |
 | `tests/test_muse_clock_web.cjs`、`apps/web/alpha/a09.html`、`apps/web/alpha/a09.js`、`apps/web/alpha/a09.css` | A-09 离线双聊计时页及浏览器回归，记录相对时间，不读聊天、不发送请求 | [操作与复核](quality/a-09-conversations.md#双聊计时)；`node tests/test_muse_clock_web.cjs` | 随双聊联测保留，合成图 `output/playwright/test_muse_clock/test_muse_clock_*.png` 供布局复核，替换前核实归属 |

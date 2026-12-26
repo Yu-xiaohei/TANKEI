@@ -28,7 +28,7 @@ adb -s $serial install -r build/outputs/apk/androidTest/debug/controller-debug-a
 adb -s $serial shell am instrument -w com.yunobase.tankei.console.alpha.test/com.yunobase.tankei.console.test_device_summary
 ```
 
-确认返回 `PASS: 9 native scenarios`，另按 [A-02 验收记录](../../docs/quality/a-02-status.md)核对场景、切换、授权及长文案。
+确认返回 `PASS: 9 native scenarios + strict device frames`，另按 [A-02 验收记录](../../docs/quality/a-02-status.md)核对场景、切换、授权及长文案。
 
 切换「系统 / 浅色 / 深色」，检查六类色样和色值、七档字号与行高、六档实际长度及底部版本。另测窄屏、横屏、200% 字号和系统栏安全区。构建通过不等于界面或真机验收通过。
 
