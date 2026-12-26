@@ -1,7 +1,9 @@
 """A-11 isolated FastAPI WebSocket app tests."""
 
+import asyncio
 import hashlib
 import hmac
+import json
 import secrets
 import unittest
 from datetime import UTC, datetime, timedelta
@@ -70,6 +72,70 @@ class DeviceWsAppTest(unittest.TestCase):
         matches = [route for route in self.app.routes if route.path == "/v1/devices/connect"]
         self.assertEqual(len(matches), 1)
         self.assertTrue(type(matches[0]).__name__.endswith("WebSocketRoute"))
+
+    def test_websocket_route_runs_connect_heartbeat_report_and_disconnect(self):
+        frames = [
+            self._connect(),
+            {
+                "kind": "heartbeat",
+                "device_id": self.device_id,
+                "generation": 1,
+                "seq": 1,
+            },
+            {
+                "kind": "report",
+                "device_id": self.device_id,
+                "generation": 1,
+                "seq": 2,
+                "metrics": {
+                    "battery": {
+                        "value": "0",
+                        "sampled_at": "2026-12-26T11:00:00Z",
+                    }
+                },
+            },
+        ]
+        incoming = iter(
+            [{"type": "websocket.connect"}]
+            + [{"type": "websocket.receive", "bytes": json.dumps(frame).encode()} for frame in frames]
+            + [{"type": "websocket.disconnect", "code": 1000}]
+        )
+        sent = []
+
+        async def receive():
+            return next(incoming)
+
+        async def send(message):
+            sent.append(message)
+
+        async def run():
+            await self.app(
+                {
+                    "type": "websocket",
+                    "path": "/v1/devices/connect",
+                    "raw_path": b"/v1/devices/connect",
+                    "root_path": "",
+                    "scheme": "ws",
+                    "query_string": b"",
+                    "headers": [],
+                    "client": ("127.0.0.1", 1),
+                    "server": ("127.0.0.1", 8000),
+                    "subprotocols": [],
+                },
+                receive,
+                send,
+            )
+
+        asyncio.run(run())
+        accepts = [message for message in sent if message["type"] == "websocket.accept"]
+        replies = [message for message in sent if message["type"] == "websocket.send"]
+        closes = [message for message in sent if message["type"] == "websocket.close"]
+        self.assertEqual(len(accepts), 1)
+        self.assertEqual(
+            [json.loads(message["text"])["state"] for message in replies],
+            ["connected", "accepted", "accepted"],
+        )
+        self.assertEqual(closes, [{"type": "websocket.close", "code": 1000, "reason": ""}])
 
 
 if __name__ == "__main__":
