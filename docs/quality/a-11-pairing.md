@@ -1,6 +1,6 @@
 # A-11 · N8P 配对申请与本人决定
 
-2026-12-26 23:06 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.12.1226`。
+2026-12-26 23:22 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.13.1226`。
 
 **[DEV-11](../work/development.md#dev-11) 进行中。** 当前可在本地核对一份申请如何登记、由谁确认、何时失效，以及收不到结果时如何查证。已补充一次性凭据摘要、确认后单次 `bind()` 消费、opaque `binding_ref`、绑定后的撤销/冻结失效和错误凭据拒绝。`confirmed` 只表示记录了模拟本人的决定，不代表设备已在线或有执行权。[分项版本](../../services/core/tankei_core/__init__.py)独立登记，尚未接入 Core 进程；进程版本仍为 `v0.1.0.0-alpha009.2.1223`。
 
@@ -71,7 +71,7 @@ WebSocket 应用工厂现含路由注册和 ASGI 内存联测 2 项通过，A-11
 
 ## UI / Android 构建复核
 
-补齐设计源中的 `radius` tokens，生成 Android `tk_radius_md`，修复 `DeviceSummaryView` 的真实构建缺项；新增 Android `DeviceReportClient`，只负责严格连接、心跳、读数帧、nonce、HMAC-SHA256 proof 和递增 `seq` 的本地序列化，不打开网络连接。使用 JDK 17、Gradle 9.3.1、Android SDK Platform 35 和 Build Tools 36.0.0 离线构建：
+补齐设计源中的 `radius` tokens，生成 Android `tk_radius_md`，修复 `DeviceSummaryView` 的真实构建缺项；新增 Android `DeviceReportClient`，只负责严格连接、心跳、读数帧、nonce、HMAC-SHA256 proof 和递增 `seq` 的本地序列化，不打开网络连接；补充非法设备 ID、零 UUID、错误 secret 和空 metrics 拒绝回归。使用 JDK 17、Gradle 9.3.1、Android SDK Platform 35 和 Build Tools 36.0.0 离线构建：
 
 ```text
 assembleDebug assembleDebugAndroidTest · BUILD SUCCESSFUL

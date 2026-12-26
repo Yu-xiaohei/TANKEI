@@ -28,6 +28,7 @@ public final class test_device_summary extends Instrumentation {
         Bundle results = new Bundle();
         checkReportState();
         checkDeviceFrames();
+        checkDeviceFrameRejections();
         Activity activity = startActivitySync(new Intent(getTargetContext(), DesignBaselineActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         waitForIdleSync();
@@ -140,6 +141,34 @@ public final class test_device_summary extends Instrumentation {
             check(client.sequence() == 2, "Sequence accessor");
         } catch (JSONException error) {
             throw new AssertionError("Invalid generated device frame", error);
+        }
+    }
+
+    private void checkDeviceFrameRejections() {
+        final String secret = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_-abcde";
+        expectIllegalArgument(() -> new DeviceReportClient(
+                "not-a-device", "11111111-1111-4111-8111-111111111111", 1, secret),
+                "Invalid device id");
+        expectIllegalArgument(() -> new DeviceReportClient(
+                "device-emulator01", "00000000-0000-0000-0000-000000000000", 1, secret),
+                "Zero binding");
+        expectIllegalArgument(() -> new DeviceReportClient(
+                "device-emulator01", "11111111-1111-4111-8111-111111111111", 0, secret),
+                "Invalid generation");
+        expectIllegalArgument(() -> new DeviceReportClient(
+                "device-emulator01", "11111111-1111-4111-8111-111111111111", 1, "short"),
+                "Invalid secret");
+        DeviceReportClient client = new DeviceReportClient(
+                "device-emulator01", "11111111-1111-4111-8111-111111111111", 1, secret);
+        expectIllegalArgument(() -> client.reportFrame(null), "Missing metrics");
+    }
+
+    private void expectIllegalArgument(Runnable action, String reason) {
+        try {
+            action.run();
+            throw new AssertionError(reason);
+        } catch (IllegalArgumentException expected) {
+            // Expected rejection.
         }
     }
 
