@@ -1,6 +1,6 @@
 # A-11 · N8P 配对申请与本人决定
 
-2026-12-26 23:52 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.14.1226`。
+2026-12-27 00:28 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.15.1227`。
 
 **[DEV-11](../work/development.md#dev-11) 进行中。** 当前可在本地核对一份申请如何登记、由谁确认、何时失效，以及收不到结果时如何查证。已补充一次性凭据摘要、确认后单次 `bind()` 消费、opaque `binding_ref`、绑定后的撤销/冻结失效和错误凭据拒绝。`confirmed` 只表示记录了模拟本人的决定，不代表设备已在线或有执行权。[分项版本](../../services/core/tankei_core/__init__.py)独立登记，尚未接入 Core 进程；进程版本仍为 `v0.1.0.0-alpha009.2.1223`。
 
@@ -109,3 +109,16 @@ PASS: 9 native scenarios + strict device frames, late responses, missing fields,
 ## VPS 接入条件只读核对
 
 2026-12-26 23:57 北京时间只读核对 `yuno-prod`：公网 80/443 由 Nginx 提供，PostgreSQL 仅监听本机 5432，现有 `dev.tankei.yunobase.com` server 块仅提供静态进度页；未发现 TANKEI Core 服务、设备 WSS 监听或 `/v1/devices/connect` 反向代理。该核对未改 Nginx、systemd、数据库或证书，当前仍不能安排真机连接。
+
+## 独立被控端协议层
+
+新增 `apps/controlled/` 最小 Android 模块，包名 `com.yunobase.tankei.controlled`。它只生成连接、心跳和只读上报帧，复用同一组设备 ID、非零 `binding_ref`、代次、nonce、HMAC-SHA256 proof、UTC 采样时间和递增 `seq` 校验；不打开网络，不声明无障碍、调试或远程控制权限，不保存真实密钥，也不包含执行动作入口。
+
+使用 JDK 17、Gradle 9.3.1、Android SDK Platform 35 和 Build Tools 36.0.0 构建：
+
+```text
+assembleDebug assembleDebugAndroidTest · BUILD SUCCESSFUL
+PASS: controlled endpoint strict frames and rejection boundaries
+```
+
+该模块已安装到 `emulator-5554` 并完成协议层 instrumentation。此证据只覆盖本地帧序列化和输入拒绝；WSS、凭据安全存储、采集器、Core 生产监听、N8P 真机和急停回执仍未接入。
