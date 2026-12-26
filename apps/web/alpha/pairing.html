@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>设备配对 · TANKEI Alpha</title>
+  <link rel="icon" href="../../../assets/brand/03-web/tankei-web-auto-theme.svg">
+  <link rel="stylesheet" href="../theme.css">
+  <link rel="stylesheet" href="pairing.css">
+  <script defer src="pairing.js"></script>
+</head>
+<body>
+  <header class="frost">
+    <div class="wrap bar">
+      <div class="brand">
+        <img src="../../../assets/brand/03-web/tankei-web-auto-theme.svg" width="36" height="32" alt="">
+        TANKEI
+      </div>
+      <fieldset aria-label="外观" class="modes">
+        <label title="跟随系统">
+          <input type="radio" name="theme" value="system" aria-label="系统" checked>
+          <span aria-hidden="true">◐</span>
+        </label>
+        <label title="浅色">
+          <input type="radio" name="theme" value="light" aria-label="浅色">
+          <span aria-hidden="true">☼</span>
+        </label>
+        <label title="深色">
+          <input type="radio" name="theme" value="dark" aria-label="深色">
+          <span aria-hidden="true">☾</span>
+        </label>
+      </fieldset>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="heading">
+      <div>
+        <p class="eyebrow">A-11 · 组件接入参考</p>
+        <h1>设备配对</h1>
+      </div>
+      <label class="scale">字号缩放
+        <select id="scale">
+          <option value="100">100%</option>
+          <option value="125">125%</option>
+          <option value="150">150%</option>
+          <option value="175">175%</option>
+          <option value="200">200%</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="state-switch" role="group" aria-label="模拟状态">
+      <button type="button" data-state="pending" aria-pressed="true">待确认</button>
+      <button type="button" data-state="confirmed" aria-pressed="false">已绑定</button>
+      <button type="button" data-state="frozen" aria-pressed="false">已冻结</button>
+      <button type="button" data-state="expired" aria-pressed="false">已过期</button>
+      <button type="button" data-state="revoked" aria-pressed="false">已撤销</button>
+    </div>
+
+    <section class="pairing-grid" aria-label="设备配对示例">
+      <article class="panel request-panel">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">本人确认</p>
+            <h2>配对申请</h2>
+          </div>
+          <span id="state-badge" class="badge">待确认</span>
+        </div>
+        <div class="device-lockup">
+          <div class="device-icon" aria-hidden="true">N8P</div>
+          <div>
+            <h3 id="device-name">REDMI K80</h3>
+            <p id="device-subtitle">Android · 待本人核对</p>
+          </div>
+        </div>
+        <dl class="facts">
+          <div><dt>申请编号</dt><dd id="pair-ref">PAIR-A11-LOCAL</dd></div>
+          <div><dt>申请目标</dt><dd>只读设备状态</dd></div>
+          <div><dt>截止时间</dt><dd id="expires">13:30 · 还剩 28 分钟</dd></div>
+        </dl>
+        <div class="notice" id="notice" aria-live="polite">确认后才会建立独立设备身份，申请不会授予执行权限。</div>
+        <div class="actions">
+          <button type="button" class="primary" id="confirm">确认绑定</button>
+          <button type="button" class="secondary" id="revoke">撤销申请</button>
+        </div>
+      </article>
+
+      <article class="panel status-panel">
+        <div class="panel-head">
+          <div>
+            <p class="kicker">只读摘要</p>
+            <h2>设备状态</h2>
+          </div>
+          <span id="link-state" class="signal">未连接</span>
+        </div>
+        <div class="readings">
+          <div class="reading"><span>连接状态</span><strong id="connection">待配对</strong><small id="connection-note">没有设备身份</small></div>
+          <div class="reading"><span>许可状态</span><strong>未授予</strong><small>配对不会产生执行权</small></div>
+          <div class="reading"><span>最近上报</span><strong id="reported">未获取</strong><small id="reported-note">等待有效设备连接</small></div>
+        </div>
+        <div class="timeline" id="timeline" aria-live="polite"></div>
+      </article>
+    </section>
+    <p class="footnote">本页只展示隔离模拟状态，不连接设备、不写入 Core，也不代表正式控制台。</p>
+  </main>
+
+  <footer class="wrap">TANKEI · A-11 <span>v0.1.0.0-alpha010.2.1226</span></footer>
+</body>
+</html>

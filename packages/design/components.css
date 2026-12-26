@@ -1,0 +1,132 @@
+/*
+ * TANKEI reusable UI foundation.
+ * This file is deliberately unopinionated about page layout and business copy.
+ */
+:root {
+  --tk-carbon: #242424;
+  --tk-warm-white: #f5f3ee;
+  --tk-gray-50: #f7f7f7;
+  --tk-gray-100: #eeeeee;
+  --tk-gray-200: #dcdcdc;
+  --tk-gray-400: #a8a8a8;
+  --tk-gray-600: #606060;
+  --tk-gray-800: #353535;
+  --tk-gray-900: #242424;
+  --tk-radius-sm: 8px;
+  --tk-radius-md: 14px;
+  --tk-radius-pill: 999px;
+  --tk-mist-opacity: 0.22;
+}
+
+.tk-surface {
+  background: var(--paper, var(--tk-warm-white));
+  border: 1px solid var(--line, var(--tk-gray-200));
+  border-radius: var(--tk-radius-md);
+  color: var(--ink, var(--tk-carbon));
+}
+
+.tk-surface--mist {
+  background: color-mix(in srgb, var(--paper, var(--tk-warm-white)) 88%, transparent);
+  border-color: color-mix(in srgb, var(--line, var(--tk-gray-200)) 72%, transparent);
+  backdrop-filter: blur(16px) saturate(65%);
+}
+
+.tk-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md, 12px);
+}
+
+.tk-stack--inline {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.tk-grid {
+  display: grid;
+  gap: var(--space-md, 12px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+
+.tk-button {
+  align-items: center;
+  border: 1px solid var(--line, var(--tk-gray-200));
+  border-radius: var(--tk-radius-pill);
+  display: inline-flex;
+  gap: var(--space-sm, 8px);
+  justify-content: center;
+  min-height: var(--touch, 48px);
+  padding: 0 var(--space-lg, 16px);
+  background: var(--paper, var(--tk-warm-white));
+  color: var(--ink, var(--tk-carbon));
+  font: inherit;
+  cursor: pointer;
+}
+
+.tk-button[data-tone="accent"] {
+  background: var(--accent, #74b9ff);
+  border-color: var(--accent, #74b9ff);
+  color: var(--on-accent, #111);
+}
+
+.tk-button:focus-visible,
+.tk-field:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent, #74b9ff) 52%, transparent);
+  outline-offset: 2px;
+}
+
+.tk-field {
+  border: 1px solid var(--line, var(--tk-gray-200));
+  border-radius: var(--tk-radius-sm);
+  min-height: var(--touch, 48px);
+  padding: 0 var(--space-md, 12px);
+  background: var(--paper, var(--tk-warm-white));
+  color: var(--ink, var(--tk-carbon));
+  font: inherit;
+}
+
+.tk-status {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--space-sm, 8px);
+  color: var(--muted, var(--tk-gray-600));
+}
+
+.tk-status::before {
+  background: currentColor;
+  border-radius: 50%;
+  content: "";
+  flex: 0 0 0.625rem;
+  height: 0.625rem;
+  width: 0.625rem;
+}
+
+.tk-status[data-state="online"] { color: #2f9e62; }
+.tk-status[data-state="offline"] { color: var(--muted, var(--tk-gray-600)); }
+.tk-status[data-state="stale"] { color: #a06b12; }
+.tk-status[data-state="unknown"] { color: #7a4d93; }
+
+.tk-metric {
+  display: grid;
+  gap: var(--space-xs, 4px);
+  min-width: 0;
+}
+
+.tk-metric > :first-child {
+  color: var(--muted, var(--tk-gray-600));
+  font-size: var(--size-label, 0.875rem);
+}
+
+.tk-metric > :last-child {
+  color: var(--ink, var(--tk-carbon));
+  font-size: var(--size-subhead, 1.125rem);
+  font-weight: var(--weight-subhead, 500);
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .tk-surface--mist {
+    background: var(--paper, var(--tk-warm-white));
+    backdrop-filter: none;
+  }
+}

@@ -3,6 +3,7 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+import secrets
 from threading import Barrier
 from uuid import UUID
 
@@ -17,6 +18,7 @@ class PairingTest(unittest.TestCase):
         self.owner = object()
         self.ref = UUID(int=1)
         self.target = "sample-a"
+        self.credential = secrets.token_urlsafe(32)
         self.book = LocalPairingRequests(is_owner=lambda session: session is self.owner,
                                          now=lambda: self.now)
 
@@ -30,7 +32,7 @@ class PairingTest(unittest.TestCase):
         return self.book.lookup(self.ref, session=self.owner)
 
     def test_local_pairing_module_has_an_independent_version(self):
-        self.assertEqual(MODULE_VERSIONS.get("device_pairing"), "v0.1.0.0-alpha010.1.1223")
+        self.assertEqual(MODULE_VERSIONS.get("device_pairing"), "v0.1.0.0-alpha010.2.1226")
 
     def test_only_current_owner_can_review_and_confirm_the_exact_target(self):
         self.assertEqual(self.request(), "pending")
@@ -184,3 +186,40 @@ class PairingTest(unittest.TestCase):
         self.assertEqual(self.decide(), "denied")
         self.assertEqual(self.decide("cancel"), "denied")
         self.assertEqual(self.lookup().state, "confirmed")
+
+    def test_confirmed_request_consumes_one_time_credential_into_one_binding(self):
+        self.assertEqual(self.book.request(self.ref, self.target, self.deadline,
+                                           credential=self.credential), "pending")
+        self.assertEqual(self.decide(), "confirmed")
+        self.assertEqual(self.book.bind(self.ref, self.credential, session=self.owner), "bound")
+        row = self.lookup()
+        self.assertEqual(row.state, "bound")
+        self.assertIsInstance(row.binding_ref, UUID)
+        self.assertEqual(self.book.binding(self.ref, session=self.owner), row.binding_ref)
+        self.assertEqual(self.book.bind(self.ref, self.credential, session=self.owner), "denied")
+        self.assertEqual(self.book.bind(self.ref, secrets.token_urlsafe(32), session=self.owner), "denied")
+
+    def test_binding_requires_confirmation_and_valid_credential(self):
+        self.assertEqual(self.book.request(self.ref, self.target, self.deadline,
+                                           credential=self.credential), "pending")
+        self.assertEqual(self.book.bind(self.ref, self.credential, session=self.owner), "denied")
+        self.assertEqual(self.decide(), "confirmed")
+        self.assertEqual(self.book.bind(self.ref, "short", session=self.owner), "denied")
+        self.assertEqual(self.book.binding(self.ref, session=self.owner), None)
+
+    def test_revocation_and_freeze_invalidate_a_bound_binding(self):
+        self.assertEqual(self.book.request(self.ref, self.target, self.deadline,
+                                           credential=self.credential), "pending")
+        self.decide()
+        self.assertEqual(self.book.bind(self.ref, self.credential, session=self.owner), "bound")
+        self.assertEqual(self.book.revoke(self.ref, session=self.owner), "revoked")
+        self.assertIsNone(self.book.binding(self.ref, session=self.owner))
+
+        self.ref = UUID(int=2)
+        self.credential = secrets.token_urlsafe(32)
+        self.assertEqual(self.book.request(self.ref, self.target, self.deadline,
+                                           credential=self.credential), "pending")
+        self.decide()
+        self.assertEqual(self.book.bind(self.ref, self.credential, session=self.owner), "bound")
+        self.assertEqual(self.book.freeze(session=self.owner), "frozen")
+        self.assertIsNone(self.book.binding(self.ref, session=self.owner))

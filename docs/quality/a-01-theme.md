@@ -29,6 +29,12 @@
 
 2026-12-22 使用 Chrome 159.0.8154.108 离线运行 `node tests/test_theme_preview.cjs`，通过 8 种宽度 × 2 档字号 × 17 种布局，以及两版明暗混色取样、交互、减少动态效果与实色回退检查。[截图登记](../agent-files.md)保留淡化前后两组。此项仅验证浏览器示例，不代表 Android 实装或本人验收。
 
+### 组件库基础层（开发中）
+
+2026-12-26 13:54 北京时间补充可复用基础层：[`packages/design/components.json`](../../packages/design/components.json) 登记碳岩灰、暖白、7 档灰阶、柔雾参数及 `surface`、`stack`、`grid`、`button`、`field`、`status`、`metric` 原语；[`components.css`](../../packages/design/components.css) 提供 48px 触控、键盘焦点、减少透明度和强制颜色回退。`node --test tests/test_design_components.test.mjs` 2/2 通过。
+
+Web 独立参考页 [`pairing.html`](../../apps/web/alpha/pairing.html) 展示待确认、已绑定、冻结、过期、撤销五种模拟状态，支持主题、字号、确认绑定和撤销交互；不连接真实服务，不代表正式控制台。组件库和页面仍不构成最终 UI 定稿。
+
 ## 验证记录
 
 下表仅记录 001.1 设计基线。

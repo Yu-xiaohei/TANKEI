@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "status": "foundation",
+  "tokens": {
+    "brand": {
+      "carbon": "#242424",
+      "warmWhite": "#F5F3EE"
+    },
+    "gray": {
+      "50": "#F7F7F7",
+      "100": "#EEEEEE",
+      "200": "#DCDCDC",
+      "400": "#A8A8A8",
+      "600": "#606060",
+      "800": "#353535",
+      "900": "#242424"
+    },
+    "mist": {
+      "opacity": 0.22,
+      "blur": "16px",
+      "saturation": "65%"
+    },
+    "radius": {
+      "sm": 8,
+      "md": 14,
+      "pill": 999
+    }
+  },
+  "components": [
+    "surface",
+    "stack",
+    "grid",
+    "button",
+    "field",
+    "status",
+    "metric"
+  ]
+}
