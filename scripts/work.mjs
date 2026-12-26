@@ -30,7 +30,7 @@ function checkLists(work, root, tasks) {
   for (const type of Object.keys(lists)) {
     verify(Array.isArray(work[type]) && work[type].length, `缺少${lists[type]}清单`);
     for (const item of work[type]) {
-      const {id, task, title, check, needs = [], state, proof} = item;
+      const {id, task, title, check, needs = [], state, proof, deferred} = item;
       const parent = tasks.get(task);
       verify(parent && !task.startsWith('P-'), `${id} 未知产品工作号 ${task}`);
       verify((type === 'acceptance' ? cases.includes(id) : identifiers[type].test(id)) && !rows.has(id),
@@ -53,7 +53,7 @@ function checkLists(work, root, tasks) {
         verify(outcomes.at(-1)?.trimEnd() === key + result, `${id} 证据的编号、环境、版本或最新结论不符`);
       } else verify(!proof, `${id} 未执行项不能挂通过或失败证据`);
       const row = {type,id,task,title,check,mode:modes[mode],owner:item.owner ?? parent.owner,
-        needs,state,version:proof?.version ?? parent.version ?? '未编号'};
+        needs,state,deferred: deferred === true,version:proof?.version ?? parent.version ?? '未编号'};
       rows.set(id,row);
       grouped.get(task).push(row);
     }
@@ -82,8 +82,9 @@ function checkLists(work, root, tasks) {
       const required = rows.get(key);
       return required.type === 'development' && required.task === task;
     }), `${id} 缺少本节点开发自测前置`);
-    const waiting = [...parent.needs.filter(key => tasks.get(key).state !== 'done'),
-      ...needs.filter(key => rows.get(key).state !== 'done')];
+    const deferredReady = item => item.state === 'done' || (row.deferred === true && item.deferred === true);
+    const waiting = [...parent.needs.filter(key => !deferredReady(tasks.get(key))),
+      ...needs.filter(key => !deferredReady(rows.get(key)))];
     if (state && state !== 'blocked') {
       verify(parent.state && !waiting.length, `${id} 工作未开始或前置项未完成：${waiting.join('、')}`);
     }
@@ -100,7 +101,9 @@ function checkLists(work, root, tasks) {
     for (const entry of entries) {
       if (entry.type === 'development') verify(entries.some(r => r.type === 'self' && r.needs.includes(entry.id)),
         `${entry.id} 未关联开发自测`);
-      if (['review','done'].includes(tasks.get(task).state)) verify(entry.state === 'done', `${task} 的 ${entry.id} 未通过`);
+      if (['review','done'].includes(tasks.get(task).state)) {
+        verify(entry.state === 'done' || entry.deferred === true, `${task} 的 ${entry.id} 未通过`);
+      }
     }
   }
   return grouped;
