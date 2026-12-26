@@ -16,7 +16,7 @@ function luminance(hex) {
   return r * 0.2126 + g * 0.7152 + b * 0.0722;
 }
 
-function validate({ colors, type, space, touch }) {
+function validate({ colors, type, space, radius, touch }) {
   keys(colors, ['light', 'dark'], 'colors');
   const neutrals = ['bg', 'paper', 'ink', 'muted', 'line', 'bar', 'on-accent'];
   for (const [mode, values] of Object.entries(colors)) {
@@ -50,6 +50,9 @@ function validate({ colors, type, space, touch }) {
   keys(space, ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'], 'space');
   for (const [key, value] of Object.entries(space))
     if (!Number.isInteger(value) || value <= 0) throw new Error(`space.${key} 须为正整数`);
+  keys(radius, ['sm', 'md', 'pill'], 'radius');
+  for (const [key, value] of Object.entries(radius))
+    if (!Number.isInteger(value) || value <= 0) throw new Error(`radius.${key} 须为正整数`);
   if (!Number.isInteger(touch) || touch < 48) throw new Error('touch 须至少为 48');
 }
 
@@ -67,8 +70,8 @@ function palette(colors, manual) {
     (manual ? block('dark', ':root[data-theme="dark"]', '', extras) : '') + read('frost.css');
 }
 
-export function designOutputs({ colors, type, space, touch }) {
-  validate({ colors, type, space, touch });
+export function designOutputs({ colors, type, space, radius, touch }) {
+  validate({ colors, type, space, radius, touch });
   const outputs = new Map([['docs/design/palette.css', palette(colors, false)]]);
   const res = 'apps/controller/src/main/res';
   const xml = rows => `<resources>\n${rows.map(row => `    ${row}\n`).join('')}</resources>\n`;
@@ -89,6 +92,7 @@ export function designOutputs({ colors, type, space, touch }) {
     pair(`weight-${name}`, weight, weight, 'integer');
   }
   for (const [name, gap] of Object.entries(space)) pair(`space-${name}`, `${gap}px`, `${gap}dp`);
+  for (const [name, value] of Object.entries(radius)) pair(`radius-${name}`, `${value}px`, `${value}dp`);
   pair('touch', `${touch}px`, `${touch}dp`);
   outputs.set(`${res}/values/tk_dimensions.xml`, xml(android));
   const contrast = `@media (prefers-contrast: more) and (forced-colors: none) {

@@ -26,5 +26,8 @@
     <dimen name="tk_space_lg">16dp</dimen>
     <dimen name="tk_space_xl">24dp</dimen>
     <dimen name="tk_space_xxl">32dp</dimen>
+    <dimen name="tk_radius_sm">8dp</dimen>
+    <dimen name="tk_radius_md">14dp</dimen>
+    <dimen name="tk_radius_pill">999dp</dimen>
     <dimen name="tk_touch">48dp</dimen>
 </resources>

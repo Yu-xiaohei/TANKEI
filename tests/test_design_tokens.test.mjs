@@ -24,6 +24,7 @@ for (const [name, change, reason] of [
   ['非灰阶底色', t => t.colors.dark.bg = '#141415', /dark.*bg/],
   ['正文行高不足', t => t.type.body.line = 12, /body/],
   ['缺少间距档位', t => delete t.space.md, /md/],
+  ['缺少圆角档位', t => delete t.radius.md, /radius.*md/],
   ['触控区域太小', t => t.touch = 36, /touch/],
 ]) {
   test(`A-01：拒绝${name}`, async () => {
@@ -63,6 +64,10 @@ test('A-01：工程色表、Web 和主控日夜资源与源文件完全一致', 
   for (const [key, value] of Object.entries(data.space)) {
     assert.ok(web.includes(`--space-${key}: ${value}px;`));
     assert.ok(dimensions.includes(`name="tk_space_${key}">${value}dp</dimen>`));
+  }
+  for (const [key, value] of Object.entries(data.radius)) {
+    assert.ok(web.includes(`--radius-${key}: ${value}px;`));
+    assert.ok(dimensions.includes(`name="tk_radius_${key}">${value}dp</dimen>`));
   }
   assert.ok(web.includes(`--touch: ${data.touch}px;`));
   assert.ok(dimensions.includes(`name="tk_touch">${data.touch}dp</dimen>`));
