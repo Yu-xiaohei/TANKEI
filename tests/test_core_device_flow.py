@@ -12,6 +12,7 @@ from uuid import UUID
 from tankei_core.device_identity import DeviceIdentityRegistry
 from tankei_core.device_pairing_persistence import PersistentBindingLedger
 from tankei_core.device_report import DeviceReportStore
+from tankei_core.device_safety import PersistentStopLatch
 
 
 class DeviceFlowTest(unittest.TestCase):
@@ -113,6 +114,23 @@ class DeviceFlowTest(unittest.TestCase):
             self.assertEqual(reports.connect(binding_ref, self.device_id, 2), "reconnected")
             self.assertEqual(reports.heartbeat(binding_ref, self.device_id, 2, 1), "accepted")
             self.assertEqual(reports.heartbeat(binding_ref, self.device_id, 1, 4), "stale")
+
+    def test_stop_latch_blocks_report_and_reconnect_after_binding(self):
+        with PersistentBindingLedger(self.path) as ledger:
+            binding_ref = self._bound_ref(ledger)
+            safety_path = self.path.with_name("safety.sqlite3")
+            with PersistentStopLatch(safety_path) as safety:
+                self.assertEqual(safety.arm(binding_ref), "armed")
+                reports = DeviceReportStore(
+                    is_bound=lambda ref: ledger.lookup_binding(ref, now=self.now) is not None,
+                    can_report=safety.can_report,
+                    now=lambda: self.now,
+                )
+                self.assertEqual(reports.connect(binding_ref, self.device_id, 1), "connected")
+                self.assertEqual(safety.request_stop(binding_ref, now=self.now), "stop_requested")
+                self.assertEqual(reports.heartbeat(binding_ref, self.device_id, 1, 1), "denied")
+                self.assertEqual(reports.connect(binding_ref, self.device_id, 2), "denied")
+                self.assertEqual(safety.status(binding_ref).state, "stop_requested")
 
 
 if __name__ == "__main__":

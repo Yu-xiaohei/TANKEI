@@ -1,6 +1,6 @@
 # A-11 · N8P 配对申请与本人决定
 
-2026-12-26 14:52 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.5.1226`。
+2026-12-26 22:00 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.6.1226`。
 
 **[DEV-11](../work/development.md#dev-11) 进行中。** 当前可在本地核对一份申请如何登记、由谁确认、何时失效，以及收不到结果时如何查证。已补充一次性凭据摘要、确认后单次 `bind()` 消费、opaque `binding_ref`、绑定后的撤销/冻结失效和错误凭据拒绝。`confirmed` 只表示记录了模拟本人的决定，不代表设备已在线或有执行权。[分项版本](../../services/core/tankei_core/__init__.py)独立登记，尚未接入 Core 进程；进程版本仍为 `v0.1.0.0-alpha009.2.1223`。
 
@@ -44,6 +44,12 @@ Windows x64、CPython 3.13.13。在已有[项目独立环境](../../services/cor
 ## DEV-11 / DEV-12 · 隔离闭环
 
 新增 `test_core_device_flow.py`，以本地 SQLite 绑定记录串接设备身份、opaque `binding_ref`、连接代次与只读上报。覆盖确认后认证和读数、撤销后旧流阻断、错设备拒绝、新代次重置序号。该闭环 4 项通过，A-11 Core 专项累计 40 项通过。
+
+## DEV-11 / DEV-12 · 急停闩锁
+
+新增 `PersistentStopLatch` 与 `test_core_device_safety.py`。停机请求持久化为 `stop_requested`，在未收到设备回执时也立即阻断新心跳、读数和重连；收到回执后进入 `stopped`，冻结进入终态。`DeviceReportStore` 可通过 `can_report` 回调读取该闩锁，不会因为重连自动恢复。安全闩锁 6 项、跨模块急停闭环 1 项通过，A-11 Core 专项累计 47 项通过。
+
+该模块仍是本地 SQLite 隔离实现，不发送停机指令、不冒充设备回执、不接 WSS 或真机；真实急停需要在后续真机联测中核对“实际停下”与“未决回执”。
 
 ## P 组实测
 

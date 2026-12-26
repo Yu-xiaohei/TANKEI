@@ -48,10 +48,12 @@ class DeviceReportStore:
     """
 
     def __init__(self, *, is_bound: Callable[[UUID], bool], now: Callable[[], datetime],
-                 heartbeat_timeout: timedelta = timedelta(seconds=60)):
+                 heartbeat_timeout: timedelta = timedelta(seconds=60),
+                 can_report: Callable[[UUID], bool] | None = None):
         self._is_bound = is_bound
         self._now = now
         self._heartbeat_timeout = heartbeat_timeout
+        self._can_report = can_report
         self._lock = Lock()
         self._connections: dict[UUID, _Connection] = {}
         self._revoked: set[UUID] = set()
@@ -83,6 +85,12 @@ class DeviceReportStore:
     def _authorized(self, binding_ref: UUID) -> bool:
         if binding_ref in self._revoked or self._frozen or not self._valid_binding(binding_ref):
             return False
+        if self._can_report is not None:
+            try:
+                if self._can_report(binding_ref) is not True:
+                    return False
+            except Exception:
+                return False
         try:
             return self._is_bound(binding_ref) is True
         except Exception:
