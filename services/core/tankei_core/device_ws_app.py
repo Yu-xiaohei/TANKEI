@@ -15,8 +15,7 @@ from .device_gateway import DeviceGateway
 from .device_transport import DeviceTransport
 
 
-def create_device_app(transport_factory: Callable[[], DeviceTransport]) -> FastAPI:
-    app = FastAPI(title="TANKEI A-11 device transport", openapi_url=None)
+def register_device_routes(app: FastAPI, transport_factory: Callable[[], DeviceTransport]) -> FastAPI:
     gateway = DeviceGateway(transport_factory)
 
     @app.websocket("/v1/devices/connect")
@@ -26,4 +25,10 @@ def create_device_app(transport_factory: Callable[[], DeviceTransport]) -> FastA
         except WebSocketDisconnect:
             await websocket.close(1000)
 
+    return app
+
+
+def create_device_app(transport_factory: Callable[[], DeviceTransport]) -> FastAPI:
+    app = FastAPI(title="TANKEI A-11 device transport", openapi_url=None)
+    register_device_routes(app, transport_factory)
     return app

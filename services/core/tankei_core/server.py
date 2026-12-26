@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -8,6 +9,8 @@ from starlette.concurrency import run_in_threadpool
 from . import VERSION, recovery
 from .config import HOST, Config
 from .database import DatabaseError, check_ready
+from .device_transport import DeviceTransport
+from .device_ws_app import register_device_routes
 from .receipt import BadRequest, INVALID, MAX_BYTES, UNAVAILABLE, submit
 
 
@@ -33,13 +36,16 @@ async def respond(request, operation, config, *args):
     return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def serve(config: Config, port: int) -> int:
+def create_app(config: Config, *,
+               device_transport_factory: Callable[[], DeviceTransport] | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(recovery.recover, config)
         yield
 
     app = FastAPI(title="TANKEI Core", version=VERSION, openapi_url=None, lifespan=lifespan)
+    if device_transport_factory is not None:
+        register_device_routes(app, device_transport_factory)
 
     @app.post("/v1/tasks")
     async def accept(request: Request):
@@ -74,6 +80,11 @@ def serve(config: Config, port: int) -> int:
             return {"ready": False}
         return {"ready": True}
 
+    return app
+
+
+def serve(config: Config, port: int) -> int:
+    app = create_app(config)
     server = uvicorn.Server(uvicorn.Config(
         app, host=HOST, port=port, lifespan="on", workers=1, proxy_headers=False,
         access_log=False, log_level="critical", ws="none",

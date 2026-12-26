@@ -53,6 +53,7 @@
 | `tests/test_core_device_transport.py` | A-11 连接/心跳/读数帧严格解析、设备身份、绑定、代次与急停阻断回归 | `services/core/` 下运行 `test_core_device_transport.py` | 随离线传输适配器保留；不替代 WSS 或真机联测 |
 | `tests/test_core_device_gateway.py` | A-11 异步 socket 接受、最小状态回包、拒绝/停机/断开关闭边界 | `services/core/` 下运行 `test_core_device_gateway.py` | 随异步网关边界保留；未注册真实 WSS |
 | `tests/test_core_device_ws_app.py` | A-11 隔离 FastAPI WebSocket 应用工厂路由注册与 ASGI 内存联测，覆盖连接、心跳、读数和断开 | `services/core/` 下运行 `test_core_device_ws_app.py` | 仅为隔离内存联测；缺少生产 Core/WSS、证书和真实设备时不计作真机联测 |
+| `tests/test_core_server_app.py`、`services/core/tankei_core/server.py` | A-11 Core 应用工厂门禁，默认不注册设备 WebSocket，只有显式注入传输工厂才开放路由 | `services/core/` 下运行 `test_core_server_app.py` | 随生产路由接入保留；默认服务必须继续保持设备入口关闭 |
 | `packages/design/tokens.json`、`scripts/design.mjs`、`tests/test_design_tokens.test.mjs` | A-01/A-11 圆角 tokens 生成与 Android 资源一致性回归 | `node scripts/design.mjs --write` 后运行设计 tokens 测试 | 随设计源保留；Android 构建用 JDK 17、Gradle 9.3.1 |
 | `tests/test_core_device_report.py` | A-11 设备连接代次、心跳、序号、读数新鲜度、撤销与冻结回归 | `services/core/` 下运行 `test_core_device_*.py` | 随设备上报模块保留 |
 | `tests/test_web_component_integration.test.mjs` | Web 只读状态组件接入共享设计 tokens、圆角 surface 和焦点语义 | `node --test tests/test_web_component_integration.test.mjs` | 随 Web 组件接入保留 |

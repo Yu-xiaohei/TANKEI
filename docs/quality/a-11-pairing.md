@@ -1,6 +1,6 @@
 # A-11 · N8P 配对申请与本人决定
 
-2026-12-26 23:22 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.13.1226`。
+2026-12-26 23:52 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.14.1226`。
 
 **[DEV-11](../work/development.md#dev-11) 进行中。** 当前可在本地核对一份申请如何登记、由谁确认、何时失效，以及收不到结果时如何查证。已补充一次性凭据摘要、确认后单次 `bind()` 消费、opaque `binding_ref`、绑定后的撤销/冻结失效和错误凭据拒绝。`confirmed` 只表示记录了模拟本人的决定，不代表设备已在线或有执行权。[分项版本](../../services/core/tankei_core/__init__.py)独立登记，尚未接入 Core 进程；进程版本仍为 `v0.1.0.0-alpha009.2.1223`。
 
@@ -101,3 +101,7 @@ PASS: 9 native scenarios + strict device frames, late responses, missing fields,
 本轮已形成 [SELF-13](../work/self.md#self-13) 配对前安全检查和 [SELF-14](../work/self.md#self-14) 状态映射的隔离证据：未确认、过期、重复、撤销、急停、错设备、迟到响应、过期读数和旧状态覆盖均有回归。由于 DEV-11/DEV-12 尚未按工作流关闭，暂不登记为清单通过；该证据只适用于模拟输入与本地 ASGI，不代表真实设备安全。
 
 下一步是满足[真机准入条件](../plans/2026-12-23-n8p-pairing.md#真机准入与验收)后安排 [INT-10](../work/integration.md#int-10)。真实本人验证、设备凭据、Core 生产路由、证书监听、N8P 真机、断网恢复和实际急停回执仍未测；无真机或部署授权时不宣称联测通过。
+
+## Core 应用工厂门禁
+
+新增 `create_app()` 与 `register_device_routes()`。默认 `tankei_core.server.serve()` 不注册 `/v1/devices/connect`；只有显式注入 `device_transport_factory` 才会加入 WebSocket 路由。`test_core_server_app.py` 覆盖默认关闭与显式开启两种状态，避免部署时因导入模块而误开放设备入口。
