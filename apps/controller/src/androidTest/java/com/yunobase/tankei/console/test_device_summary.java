@@ -13,6 +13,7 @@ import org.json.JSONObject;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Collections;
 
 // Platform-only runner: exercise the installed Activity and actual native text nodes.
 public final class test_device_summary extends Instrumentation {
@@ -23,6 +24,7 @@ public final class test_device_summary extends Instrumentation {
 
     @Override public void onStart() {
         Bundle results = new Bundle();
+        checkReportState();
         Activity activity = startActivitySync(new Intent(getTargetContext(), DesignBaselineActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         waitForIdleSync();
@@ -79,7 +81,7 @@ public final class test_device_summary extends Instrumentation {
                 a.remove("access");
                 view.accept(view.select(a), old);
                 check(text(view).equals("暂无查看权限"), "Access must be explicit");
-                results.putString("stream", "PASS: 9 native scenarios, late responses, missing fields and access checks\n");
+                results.putString("stream", "PASS: 9 native scenarios, late responses, missing fields, access and report boundaries\n");
             } catch (Throwable error) {
                 results.putString("error", android.util.Log.getStackTraceString(error));
             } finally {
@@ -87,6 +89,23 @@ public final class test_device_summary extends Instrumentation {
             }
         });
         finish(results.containsKey("error") ? Activity.RESULT_CANCELED : Activity.RESULT_OK, results);
+    }
+
+    private void checkReportState() {
+        DeviceReportState state = new DeviceReportState();
+        Map<String, DeviceReportState.Reading> readings = new HashMap<>();
+        readings.put("battery", new DeviceReportState.Reading("0", 1_000));
+        check(state.accept(1, 1, 1_000, readings), "Initial report");
+        check(state.connectionAt(1_500, 1_000) == DeviceReportState.Connection.ONLINE, "Online state");
+        check(state.connectionAt(2_001, 1_000) == DeviceReportState.Connection.STALE, "Stale state");
+        DeviceReportState.ReadingView zero = state.readingAt("battery", 1_500, 1_000);
+        check(zero.status == DeviceReportState.ReadingStatus.FRESH && "0".equals(zero.value), "Zero is valid");
+        check(state.readingAt("missing", 1_500, 1_000).status == DeviceReportState.ReadingStatus.MISSING,
+                "Missing reading");
+        check(!state.accept(1, 1, 1_100, readings), "Duplicate sequence");
+        check(!state.accept(0, 9, 1_100, readings), "Old generation");
+        check(state.accept(2, 0, 2_100, Collections.emptyMap()), "New generation");
+        check(state.connectionAt(2_100, 0) == DeviceReportState.Connection.ONLINE, "New generation online");
     }
 
     private String text(View view) {

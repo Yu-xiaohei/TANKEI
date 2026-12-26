@@ -106,4 +106,4 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 
 ## A-11 独立模块
 
-`010.1` 的 [LocalPairingRequests](tankei_core/device_pairing.py) 仅在单进程内维护虚构申请和决定，未接入服务端路由或启动流程。确认不签发绑定或授权，实例结束即丢弃。见[分项复测](../../docs/quality/a-11-pairing.md)。
+`010.4` 的 [LocalPairingRequests](tankei_core/device_pairing.py) 仍是单进程内的隔离申请与决定演练。`PersistentBindingLedger` 仅用本地 SQLite 演练事务边界和跨实例保留，`DeviceIdentityRegistry` 仅用依赖-free HMAC 演练持有证明；两者都未接入服务端路由、启动流程、PostgreSQL 或 WSS，也不是生产协议实现。Web 与 Android 的状态映射同样只接收本地快照。确认不签发执行许可，实例结束不代表设备已在线。见[分项复测](../../docs/quality/a-11-pairing.md)。

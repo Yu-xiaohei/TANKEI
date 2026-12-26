@@ -1,6 +1,6 @@
 # A-11 · N8P 配对申请与本人决定
 
-2026-12-26 14:12 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.3.1226`。
+2026-12-26 14:42 北京时间 · 被控端、工程维护 / Codex Desktop / GPT-5 / A-11 · 功能 `010` · `v0.1.0.0-alpha010.4.1226`。
 
 **[DEV-11](../work/development.md#dev-11) 进行中。** 当前可在本地核对一份申请如何登记、由谁确认、何时失效，以及收不到结果时如何查证。已补充一次性凭据摘要、确认后单次 `bind()` 消费、opaque `binding_ref`、绑定后的撤销/冻结失效和错误凭据拒绝。`confirmed` 只表示记录了模拟本人的决定，不代表设备已在线或有执行权。[分项版本](../../services/core/tankei_core/__init__.py)独立登记，尚未接入 Core 进程；进程版本仍为 `v0.1.0.0-alpha009.2.1223`。
 
@@ -30,6 +30,16 @@ Windows x64、CPython 3.13.13。在已有[项目独立环境](../../services/cor
 新增 `DeviceReportStore` 与 `test_core_device_report.py`，仅用于隔离进程内演练。覆盖已绑定设备连接、连接代次、严格递增 `seq`、心跳、采样时间、过期 link、零值与缺测区分，以及错设备、旧代次、重复/倒序、未来采样、撤销和冻结停报。A-11 设备专项共 24 项通过。
 
 仍未接入数据库持久化、WSS、Android 被控端、真机或远端 Core；这些属于后续 `SELF-14` 与 `INT-10` 前置，不能用本轮模拟代替。
+
+## DEV-11 / DEV-12 · 身份、持久化与两端映射补充
+
+本轮新增三个隔离模块：
+
+- `DeviceIdentityRegistry`：用设备专属 secret 的摘要和 HMAC-SHA256 做最小持有证明，覆盖版本、过期、撤销、冻结和 nonce 防重放。它明确不是生产 Ed25519 实现，未接网络或真机。
+- `PersistentBindingLedger`：用本地 SQLite 演练跨实例保留、确认后单次凭据消费、过期、撤销和冻结。凭据只存 SHA-256 摘要；该模块不是生产 PostgreSQL 适配器。
+- Web `mapDeviceSnapshot` 与 Android `DeviceReportState`：统一 `connecting / online / stale`、缺测、零值、采样过期、旧 `generation` 和重复/倒序 `seq` 的只读映射。
+
+身份、上报与持久化专项共 35 项通过；Web 现有摘要、代次和映射 11 项通过；Android 纯 Java 状态模型用 `javac -Xlint:all` 编译通过。仍未接入 Core 路由、WSS、PostgreSQL 迁移、N8P 真机或急停闭环。
 
 ## P 组实测
 
