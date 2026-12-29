@@ -1,14 +1,20 @@
 # TANKEI Node · 本机急停
 
-A-11 / DEV-11，`v0.1.0.0-alpha010.16.1229`。这是独立的 Android 被控端。当前始终未绑定、未连接，未接入真实身份、读数采集、网络或设备执行。应用不声明权限。
+A-11 / DEV-11，`v0.1.0.0-alpha010.17.1229`。这是独立的 Android 被控端。当前应用入口始终未绑定、未连接，未接入真实身份、读数采集、网络或设备执行。应用不声明权限。
 
 点「本机急停」会立即禁止生成连接、心跳和只读上报帧，并在应用私有的 `noBackupFilesDir` 保存停止标记。重新打开或重启应用不会解除暂停。保存异常时继续拦截并提示重试。界面显示的「本机已暂停」只确认本地结果，Core 回执仍为「未确认」。应用没有恢复开关。
 
 未配置身份时，客户端默认拒绝生成帧。仅 `androidTest` 在隔离目录中提供合成授权以核对原有签名协议和停止前后的行为。连接代次和序号限 `1..9007199254740991`，绑定标识须为小写规范非零 UUID，指标名须匹配 `[a-z][a-z0-9_]{0,31}`。每帧最多 8192 个 UTF-8 字节，拒绝时不推进序号。
 
+## 隔离配对
+
+[PairingCode](src/main/java/com/yunobase/tankei/controlled/PairingCode.java) 接收手输码或至多 2048 × 2048 的二维码像素，严格匹配同一份邀请。只解析码，不使用相机、URL 或剪贴板。[DeviceBinding](src/main/java/com/yunobase/tankei/controlled/DeviceBinding.java) 在提交绑定前先记录尝试，结果未知只能用原身份查证；重连先使旧流失效，核对原绑定后原子写入下一代次。申请本身的答复丢失时不重试，需撤销旧邀请并清理本机未决身份。
+
+[BindingVault](src/main/java/com/yunobase/tankei/controlled/BindingVault.java) 在应用专属 `noBackupFilesDir` 原子写入加密记录，保护密钥由 Android Keystore 生成。记录损坏、密钥丢失或授权不可用均停止，不自动生成替代身份。仅测试包提供合成服务端，正式应用默认拒绝，真实认证和远端服务仍未接入。
+
 ## 本地复现
 
-在本目录使用 JDK 17、Gradle 9.3.1、Android SDK Platform 35 和 Build Tools 36。最低安装版本为 API 30，目标版本为 API 35。只使用已核实的隔离模拟器。首次测试会实际触发本机急停，再次运行会核对暂停状态。需要手动点击时，请在首次安装后、运行测试前操作。
+在本目录使用 JDK 17、Gradle 9.3.1、Android SDK Platform 35 和 Build Tools 36。首次构建需从 Maven Central 解析 `com.google.zxing:core:3.6.0`，缓存后可离线运行。最低安装版本为 API 30，目标版本为 API 35。只使用已核实的隔离模拟器，下文序列号按实际专用实例替换。首次测试会实际触发本机急停，再次运行会核对暂停状态。需要手动点击时，请在首次安装后、运行测试前操作。
 
 ```powershell
 gradle --offline --no-daemon --console=plain assembleDebug assembleDebugAndroidTest
@@ -21,10 +27,10 @@ adb -s emulator-5554 shell am force-stop com.yunobase.tankei.controlled.alpha
 adb -s emulator-5554 shell am start -W -n com.yunobase.tankei.controlled.alpha/com.yunobase.tankei.controlled.LocalStopActivity
 ```
 
-核对 `PASS`、`INSTRUMENTATION_CODE: -1`，再检查冷启动后的暂停状态和禁用按钮。不要在真机上运行这组测试。
+核对 `PASS`、`INSTRUMENTATION_CODE: -1`，再检查冷启动后的暂停状态和禁用按钮。不要在真机上运行这组测试。独立恢复探针只在专用可丢弃模拟器使用：在仪器测试 `-w -r` 后加入 `-e binding_probe <阶段>`。依次 `seed`、重启应用或模拟器、`reopen`、同签名同版覆盖安装、`upgrade`，期望代次 1、2、3。`discard` 只删除探针密钥和记录，`cleared` 核对二者均不存在。另测清除应用数据只在无个人数据的专用实例操作。
 
 构建时从 `apps/controller/` 复用主题资源，从 `assets/brand/05-node/` 读取细框标志。仅 Debug 使用右下角 `alpha` 斜幅。常规检查为 `gradle --offline lintDebug assembleRelease`。若本机缺少默认 Lint 32.1.1 而已有 32.5.3，可在当次命令附加 `"-Pandroid.experimental.lint.version=9.5.3"`，无需更改项目依赖。
 
 ## 本地验证
 
-2026-12-29，API 36 独立模拟器已验证严格字段、非法 UTF-16、UTC 年份、8192 字节、组帧中途急停、新代次、存储失败及重开，进程冷启动后第二轮同样通过。已检查浅色常规字号、深色 320dp 宽和 200% 字号。与主控共用 [ReportValue](../../packages/device-wire/src/main/java/com/yunobase/tankei/wire/ReportValue.java)，实验端仅接收整数电量（0 至 100）和布尔供电状态。未验证 API 30 实机兼容性、系统重启、设备 WSS、远端回执或 N8P 真机。
+2026-12-29，API 36 独立模拟器已验证严格字段、非法 UTF-16、UTC 年份、8192 字节、组帧中途急停、新代次、存储失败及重开，进程冷启动后第二轮同样通过。已检查浅色常规字号、深色 320dp 宽和 200% 字号。与主控共用 [ReportValue](../../packages/device-wire/src/main/java/com/yunobase/tankei/wire/ReportValue.java)，实验端仅接收整数电量（0 至 100）和布尔供电状态。`010.17` 另通过合成二维码识别、加密存储、进程重开、模拟器系统重启、同版覆盖和清数据后失效。未验证 API 30 兼容性、跨版本升级、相机、设备 WSS、远端回执或 N8P 真机。

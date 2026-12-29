@@ -18,6 +18,7 @@ final class LocalStop {
     private final File marker;
     private final BooleanSupplier authorized;
     private State state;
+    private long streamEpoch;
 
     LocalStop(File marker, BooleanSupplier authorized) {
         this.marker = marker;
@@ -33,6 +34,19 @@ final class LocalStop {
         if (state != State.NOT_REQUESTED || !authorized.getAsBoolean()) {
             throw new IllegalStateException("local reporting blocked");
         }
+    }
+
+    synchronized long streamEpoch() {
+        return streamEpoch;
+    }
+
+    synchronized void invalidateStreams() {
+        streamEpoch++;
+    }
+
+    synchronized void requireReporting(long epoch) {
+        if (epoch != streamEpoch) throw new IllegalStateException("local reporting blocked");
+        requireReporting();
     }
 
     synchronized State stop() {

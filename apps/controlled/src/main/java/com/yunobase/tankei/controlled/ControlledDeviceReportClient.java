@@ -41,6 +41,7 @@ public final class ControlledDeviceReportClient {
     private final long generation;
     private final byte[] secretDigest;
     private final LocalStop localStop;
+    private final long epoch;
     private long sequence;
 
     public ControlledDeviceReportClient(String deviceId, String bindingRef,
@@ -60,10 +61,11 @@ public final class ControlledDeviceReportClient {
         this.generation = generation;
         this.secretDigest = sha256(secret.getBytes(StandardCharsets.UTF_8));
         this.localStop = localStop;
+        this.epoch = localStop.streamEpoch();
     }
 
     public synchronized String connectFrame() {
-        localStop.requireReporting();
+        localStop.requireReporting(epoch);
         String nonce = randomNonce();
         JSONObject frame = new JSONObject();
         try {
@@ -79,12 +81,12 @@ public final class ControlledDeviceReportClient {
     }
 
     public synchronized String heartbeatFrame() {
-        localStop.requireReporting();
+        localStop.requireReporting(epoch);
         return sequenceFrame("heartbeat", null);
     }
 
     public synchronized String reportFrame(Map<String, Reading> metrics) {
-        localStop.requireReporting();
+        localStop.requireReporting(epoch);
         if (metrics == null) throw new IllegalArgumentException("metrics required");
         JSONObject values = new JSONObject();
         try {
@@ -148,7 +150,7 @@ public final class ControlledDeviceReportClient {
         }
         // A stop during serialization must also block this in-flight frame.
         synchronized (localStop) {
-            localStop.requireReporting();
+            localStop.requireReporting(epoch);
             if (sequenced) sequence++;
             return value;
         }

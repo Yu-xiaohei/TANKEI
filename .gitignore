@@ -23,6 +23,8 @@
 !/apps/controlled/src/*/AndroidManifest.xml
 !/apps/controlled/src/*/java/**/*.java
 !/apps/controlled/src/*/res/**/*.xml
+!/apps/controlled/src/main/assets/licenses/ZXing.txt
+!/apps/controlled/src/main/assets/licenses/Apache-2.0.txt
 !/apps/web/
 !/packages/
 /packages/*

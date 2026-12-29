@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application' version '9.1.1'
 }
 
+dependencies {
+    implementation 'com.google.zxing:core:3.6.0'
+}
+
 def nodeResources = layout.buildDirectory.dir('generated/node/res')
 def prepareNodeResources = tasks.register('prepareNodeResources', Sync) {
     into nodeResources
@@ -35,8 +39,8 @@ android {
         applicationId = 'com.yunobase.tankei.controlled'
         minSdk = 30
         targetSdk = 35
-        versionCode = 2
-        versionName = 'v0.1.0.0-alpha010.16.1229'
+        versionCode = 3
+        versionName = 'v0.1.0.0-alpha010.17.1229'
         testInstrumentationRunner = 'com.yunobase.tankei.controlled.test_controlled_protocol'
     }
 

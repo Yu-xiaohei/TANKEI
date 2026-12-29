@@ -1,0 +1,6 @@
+ZXing Core 3.6.0
+Copyright ZXing authors
+Source: https://github.com/zxing/zxing
+Artifact: com.google.zxing:core:3.6.0
+Unmodified library, licensed under the Apache License, Version 2.0.
+See Apache-2.0.txt in this directory for the full license.

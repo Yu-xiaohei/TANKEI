@@ -2,6 +2,7 @@
 
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
+| `apps/controlled/src/androidTest/java/com/yunobase/tankei/controlled/test_device_binding.java`、`output/playwright/test_a11/test_node_reopen.png` | A-11 二维码、手输、Android Keystore、丢回执及进程和系统重启探针 | [被控端复现](../apps/controlled/README.md#本地复现) | 随被控端保留；模拟器截图仅本机核验 |
 | `tests/test_core_device_enrollment.py`、`tests/test_core_device_lab.py`、`tests/test_core_device_wss.py` | A-11 隔离库、可信绑定、双端获准摘要和回环 TLS 联测 | [Core 说明](../services/core/README.md#a-11-独立模块) | 长期回归；临时库、证书和密钥随测试销毁 |
 | `tests/test_pairing_web.cjs`、`output/playwright/test_a11/test_pairing_*.png` | A-11 配对演练、确认、断线、暂未回执、撤销与布局 | 根目录 `node tests/test_pairing_web.cjs` | 测试随页面保留；合成截图限本地复核，同次验收完毕后可替换 |
 | `tests/test_git_index.test.mjs` | 工程检查：被控端源码范围及强制暂存私有文件的拒绝路径 | `node --test tests/test_git_index.test.mjs`，仅在 `.agent-tmp/` 创建一次性 Git 索引并随测试清理 | 随公开工程排除检查保留 |

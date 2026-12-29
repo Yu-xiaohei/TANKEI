@@ -1,0 +1,218 @@
+package com.yunobase.tankei.controlled;
+
+import android.content.Context;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Arrays;
+import java.util.UUID;
+
+/** Synthetic Core boundary. The fixture does not contact a network or access the real app vault. */
+final class test_device_binding {
+    private static final String MANUAL = sampleCode();
+    private static final String QR = "TANKEI:1:" + MANUAL.replace("-", "");
+
+    private static String sampleCode() {
+        SecureRandom random = new SecureRandom();
+        StringBuilder code = new StringBuilder();
+        String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        for (int i = 0; i < 32; i++) {
+            if (i > 0 && i % 4 == 0) code.append('-');
+            code.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        }
+        return code.toString();
+    }
+
+    private static final class Endpoint implements DeviceBinding.Endpoint {
+        final UUID pair = UUID.randomUUID();
+        final UUID binding = UUID.randomUUID();
+        String device;
+        String secret;
+        int calls;
+        boolean loseReply;
+        boolean cancelled;
+
+        @Override public UUID claim(String code, String device, String secret) {
+            check(code.equals(MANUAL) && device.matches("device-[a-z0-9]{32}"), "claim fields");
+            check(secret.matches("[A-Za-z0-9_-]{43}"), "secret encoding");
+            this.device = device;
+            this.secret = secret;
+            return pair;
+        }
+
+        @Override public UUID bind(UUID ref, String device, String secret) throws IOException {
+            check(pair.equals(ref) && this.device.equals(device) && this.secret.equals(secret), "binding identity");
+            calls++;
+            if (loseReply) throw new IOException("test lost reply");
+            return cancelled ? null : binding;
+        }
+
+        @Override public UUID resolve(UUID ref, String device, String secret) {
+            check(pair.equals(ref) && this.device.equals(device) && this.secret.equals(secret), "restore identity");
+            return calls == 1 && !cancelled ? binding : null;
+        }
+    }
+
+    static void run(Context context) throws Exception {
+        check(MANUAL.equals(PairingCode.manual(MANUAL)), "manual");
+        check(MANUAL.equals(decode(QR)), "QR and manual differ");
+        for (String invalid : new String[]{"", QR, MANUAL.toLowerCase(java.util.Locale.ROOT),
+                " " + MANUAL, MANUAL + "\n", "1" + MANUAL.substring(1)}) {
+            rejects(() -> PairingCode.manual(invalid));
+        }
+        rejects(() -> decode("https://example.invalid/" + QR));
+        rejects(() -> decode(QR.replace(":1:", ":2:")));
+        rejects(() -> PairingCode.fromPixels(new int[12], 100, 100));
+        rejects(() -> PairingCode.fromPixels(new int[12], Integer.MAX_VALUE, 2));
+        rejects(() -> PairingCode.fromPixels(new int[128 * 128], 128, 128));
+
+        File dir = Files.createTempDirectory(context.getNoBackupFilesDir().toPath(), "test_binding_").toFile();
+        File state = new File(dir, "record");
+        File marker = new File(dir, "stop");
+        String alias = "test_tankei_" + UUID.randomUUID();
+        LocalStop stop = new LocalStop(marker, () -> true);
+        Endpoint core = new Endpoint();
+        try {
+            DeviceBinding first = new DeviceBinding(state, alias, stop, core);
+            rejects(first::reconnect);
+            String fingerprint = first.claim(decode(QR));
+            MessageDigest sha = MessageDigest.getInstance("SHA-256");
+            byte[] hash = sha.digest(sha.digest(core.secret.getBytes(StandardCharsets.US_ASCII)));
+            StringBuilder expected = new StringBuilder();
+            for (byte b : hash) expected.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
+            check(expected.toString().equals(fingerprint), "confirmation fingerprint");
+            String stored = new String(Files.readAllBytes(state.toPath()), StandardCharsets.ISO_8859_1);
+            for (String value : new String[]{core.device, core.secret, MANUAL, core.pair.toString()}) {
+                check(!stored.contains(value), "unexpected plaintext");
+            }
+            rejects(() -> first.claim(MANUAL));
+            rejects(first::reconnect);
+            core.loseReply = true;
+            try {
+                first.bind();
+                throw new AssertionError("missing interruption");
+            } catch (IOException expectedFailure) {
+                check(core.calls == 1, "bind request count");
+            }
+            DeviceBinding reopened = new DeviceBinding(state, alias, stop, core);
+            rejects(reopened::bind);
+            ControlledDeviceReportClient stream = reopened.reconnect();
+            check(new JSONObject(stream.connectFrame()).getLong("generation") == 1, "initial generation");
+            DeviceBinding restored = new DeviceBinding(state, alias, stop, core);
+            ControlledDeviceReportClient newer = restored.reconnect();
+            check(new JSONObject(newer.connectFrame()).getLong("generation") == 2, "counter not restored");
+            check(core.calls == 1, "binding was replayed");
+            rejects(stream::heartbeatFrame);
+            core.cancelled = true;
+            rejects(restored::reconnect);
+            rejects(newer::heartbeatFrame);
+            restored.discard();
+            check(!state.exists(), "record not removed");
+            check(!keys().containsAlias(alias), "key not removed");
+            rejects(restored::reconnect);
+            core = new Endpoint();
+            DeviceBinding replacement = new DeviceBinding(state, alias, stop, core);
+            check(!replacement.claim(MANUAL).equals(fingerprint), "replacement reuses old identity");
+            replacement.bind();
+            ControlledDeviceReportClient active = replacement.reconnect();
+            byte[] saved = Files.readAllBytes(state.toPath());
+            byte[] broken = Arrays.copyOf(saved, saved.length / 2);
+            Files.write(state.toPath(), broken);
+            rejects(replacement::reconnect);
+            rejects(active::heartbeatFrame);
+            Files.write(state.toPath(), saved);
+            keys().deleteEntry(alias);
+            rejects(replacement::reconnect);
+            check(!keys().containsAlias(alias), "a missing key must not be regenerated on read");
+            replacement.discard();
+            stop.stop();
+            rejects(() -> replacement.claim(MANUAL));
+            check(!state.exists(), "stopped client created a new record");
+        } finally {
+            if (keys().containsAlias(alias)) keys().deleteEntry(alias);
+            Files.deleteIfExists(state.toPath());
+            Files.deleteIfExists(marker.toPath());
+            Files.delete(dir.toPath());
+        }
+    }
+
+    // Deliberately outlives one instrumentation process; no endpoint or token is logged.
+    static void probe(Context context, String phase) throws Exception {
+        File root = context.getNoBackupFilesDir();
+        File path = new File(root, "test_binding_restart");
+        String alias = "test_tankei_restart_v1";
+        LocalStop gate = new LocalStop(new File(root, "test_binding_stop"), () -> true);
+        DeviceBinding slot = new DeviceBinding(path, alias, gate, new DeviceBinding.Endpoint() {
+            @Override public UUID claim(String code, String device, String secret) {
+                return UUID.randomUUID();
+            }
+            @Override public UUID bind(UUID pair, String device, String secret) {
+                return resolve(pair, device, secret);
+            }
+            @Override public UUID resolve(UUID pair, String device, String secret) {
+                return UUID.nameUUIDFromBytes((pair.toString() + device + secret).getBytes(StandardCharsets.UTF_8));
+            }
+        });
+        switch (phase) {
+            case "seed" -> {
+                slot.claim(MANUAL);
+                slot.bind();
+                check(generation(slot) == 1, "new generation");
+            }
+            case "reopen" -> check(generation(slot) == 2, "reopen must advance");
+            case "upgrade" -> check(generation(slot) == 3, "upgrade must advance");
+            case "cleared" -> {
+                check(!path.exists() && !keys().containsAlias(alias), "identity survived data reset");
+                rejects(slot::reconnect);
+            }
+            case "discard" -> slot.discard();
+            default -> throw new IllegalArgumentException("unknown test mode");
+        }
+    }
+
+    private static long generation(DeviceBinding slot) throws Exception {
+        return new JSONObject(slot.reconnect().connectFrame()).getLong("generation");
+    }
+
+    private static KeyStore keys() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        return store;
+    }
+
+    private static String decode(String value) throws Exception {
+        int width = 288;
+        BitMatrix image = new QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, width, width);
+        int[] pixels = new int[width * width];
+        for (int y = 0; y < width; y++) {
+            for (int x = 0; x < width; x++) pixels[y * width + x] = image.get(x, y) ? 0xff000000 : 0xffffffff;
+        }
+        return PairingCode.fromPixels(pixels, width, width);
+    }
+
+    private interface Action { void run() throws Exception; }
+
+    private static void rejects(Action action) throws Exception {
+        try {
+            action.run();
+            throw new AssertionError("operation should be rejected");
+        } catch (IllegalArgumentException | IllegalStateException | IOException expected) {
+            // No acceptance when state is absent or unreadable.
+        }
+    }
+
+    private static void check(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+    }
+}

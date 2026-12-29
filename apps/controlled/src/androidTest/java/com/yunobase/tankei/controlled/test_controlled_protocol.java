@@ -30,10 +30,12 @@ public final class test_controlled_protocol extends Instrumentation {
     private static final String SECRET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_-abcde";
     private static final String BINDING = "11111111-1111-4111-8111-111111111111";
     private static final long MAX_SAFE = 9_007_199_254_740_991L;
+    private String probe;
 
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
+        probe = arguments == null ? null : arguments.getString("binding_probe");
         start();
     }
 
@@ -42,10 +44,17 @@ public final class test_controlled_protocol extends Instrumentation {
         Bundle results = new Bundle();
         try {
             waitForIdleSync();
-            checkIsolatedReporting();
-            checkLocalStop();
-            results.putString("stream",
-                    "PASS: strict frames, UTF-8 size, sequence, stop, storage failure and reopen\n");
+            if (probe != null) {
+                test_device_binding.probe(getTargetContext(), probe);
+                results.putString("stream", "PASS: isolated binding probe " + probe + "\n");
+            } else {
+                checkIsolatedReporting();
+                test_device_binding.run(getTargetContext());
+                checkLocalStop();
+                results.putString("stream",
+                        "PASS: strict frames, UTF-8 size, sequence, stop, storage failure and reopen, "
+                                + "QR/manual, Android Keystore, binding recovery and revocation\n");
+            }
         } catch (Throwable error) {
             results.putString("error", android.util.Log.getStackTraceString(error));
         }
