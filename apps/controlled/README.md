@@ -1,6 +1,6 @@
 # TANKEI Node · 本机急停
 
-A-11 / DEV-11，`v0.1.0.0-alpha010.17.1229`。这是独立的 Android 被控端。当前应用入口始终未绑定、未连接，未接入真实身份、读数采集、网络或设备执行。应用不声明权限。
+A-11 / DEV-11，`v0.1.0.0-alpha010.18.1229`。这是独立的 Android 被控端。当前应用入口始终未绑定、未连接，未接入真实身份、读数采集、网络或设备执行。应用不声明权限。
 
 点「本机急停」会立即禁止生成连接、心跳和只读上报帧，并在应用私有的 `noBackupFilesDir` 保存停止标记。重新打开或重启应用不会解除暂停。保存异常时继续拦截并提示重试。界面显示的「本机已暂停」只确认本地结果，Core 回执仍为「未确认」。应用没有恢复开关。
 
@@ -11,6 +11,8 @@ A-11 / DEV-11，`v0.1.0.0-alpha010.17.1229`。这是独立的 Android 被控端�
 [PairingCode](src/main/java/com/yunobase/tankei/controlled/PairingCode.java) 接收手输码或至多 2048 × 2048 的二维码像素，严格匹配同一份邀请。只解析码，不使用相机、URL 或剪贴板。[DeviceBinding](src/main/java/com/yunobase/tankei/controlled/DeviceBinding.java) 在提交绑定前先记录尝试，结果未知只能用原身份查证；重连先使旧流失效，核对原绑定后原子写入下一代次。申请本身的答复丢失时不重试，需撤销旧邀请并清理本机未决身份。
 
 [BindingVault](src/main/java/com/yunobase/tankei/controlled/BindingVault.java) 在应用专属 `noBackupFilesDir` 原子写入加密记录，保护密钥由 Android Keystore 生成。记录损坏、密钥丢失或授权不可用均停止，不自动生成替代身份。仅测试包提供合成服务端，正式应用默认拒绝，真实认证和远端服务仍未接入。
+
+`DeviceBinding.syncStop` 仅核对原申请的停止状态，不生成连接。即使尚未保存绑定答复，也要先持久化本机暂停，才能确认停止。回执丢失时保持未确认，下次先读回原记录，不重发已记录的确认。无法保存、身份失效或查证失败均阻断现有上报。此路径只在仪器测试里连接合成端点，应用界面不会据此显示远端已确认。
 
 ## 本地复现
 
@@ -28,6 +30,8 @@ adb -s emulator-5554 shell am start -W -n com.yunobase.tankei.controlled.alpha/c
 ```
 
 核对 `PASS`、`INSTRUMENTATION_CODE: -1`，再检查冷启动后的暂停状态和禁用按钮。不要在真机上运行这组测试。独立恢复探针只在专用可丢弃模拟器使用：在仪器测试 `-w -r` 后加入 `-e binding_probe <阶段>`。依次 `seed`、重启应用或模拟器、`reopen`、同签名同版覆盖安装、`upgrade`，期望代次 1、2、3。`discard` 只删除探针密钥和记录，`cleared` 核对二者均不存在。另测清除应用数据只在无个人数据的专用实例操作。
+
+跨版回归：在 `010.17` 依次执行 `cleared`、`seed`、`reopen`，保留数据；同签名覆盖安装 `010.18` 应用与仪器测试包，核对 `versionCode=4` 后执行 `upgrade`、`discard`、`cleared`。随后运行不带参数的完整测试，检查本机停止标记和回执丢失、重复确认、保存失败等路径。
 
 构建时从 `apps/controller/` 复用主题资源，从 `assets/brand/05-node/` 读取细框标志。仅 Debug 使用右下角 `alpha` 斜幅。常规检查为 `gradle --offline lintDebug assembleRelease`。若本机缺少默认 Lint 32.1.1 而已有 32.5.3，可在当次命令附加 `"-Pandroid.experimental.lint.version=9.5.3"`，无需更改项目依赖。
 

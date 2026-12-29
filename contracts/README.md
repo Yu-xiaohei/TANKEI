@@ -44,12 +44,25 @@
 
 [方案 C 的 HTTPS 实验](../docs/quality/a-09-muse.md#方案-c-隔离验证)有两份独立样例授权，每份只产生一个受理号。另设[连接级授权](../docs/quality/a-09-muse.md#共享连接实验)，只允许即时核对，不接受正文或查询参数，不得复用返回的标记查询任务。两类授权不能混用。这些都是本机实验，不是产品接口，不改变以上契约。
 
+## A-11 本机配对与验证
+
+仅由 [Lab 工厂](../services/core/tankei_core/device_lab_app.py)和[浏览器工厂](../services/core/tankei_core/device_console.py)显式装配。默认 `serve` 不挂载，不允许外网、明文、转发、查询串或客户端传入身份标志。隔离测试使用全新临时库和一次性 TLS 证书，不是线上 API。
+
+| 操作 | 条件与结果 |
+|---|---|
+| 本人验证 | `POST /console/begin` 收测试密码，`finish` 核对本轮短信测试码及验证器动态码。三项通过才签发 Web 会话，浏览器仅用同源安全 Cookie，不向 JS 返回会话凭据。`session` 查状态不续期；`reenter` 仅有效会话主动验证密码后换发。若本会话的有效确认正待设备绑定，暂不换发。`logout` 仍在服务端直接撤销。客户端不能指定本人或延长有效期 |
+| 本人管理 | `POST /console/{操作}` 仅限同源已登录 Web，额外校验 `X-Tankei-Console: 1`；原生夹具用 `POST /v1/pairing/{操作}` 加独立本人 Bearer，拒绝网页 Origin / Cookie。`invite` 创建，`lookup` 查原申请，`confirm` / `reject` 同时核对设备和指纹，`cancel` 取消，`stop` 先停报，`revoke` 撤销，`snapshot` 查获准摘要 |
+| 设备申请 | 仅 `/v1/pairing/`，设备 Bearer 与本人凭据分开。`claim` 提交 `device_id` 及手输码或 QR 载荷后只得 `pair_ref`；`bind` 同一设备、原申请且已确认才建立唯一绑定；回执不明用 `restore` 核对，不重放。申请、凭据、指纹和验证码均不写 URL 或日志 |
+| 停止 | 管理端请求后显示 `stop_requested`。设备可按 `binding_ref` 与 `device_id` 读 `pending-stop` 并在实际停止后 `ack`。若绑定回执未保存，可用原 `pair_ref`、`device_id` 和设备凭据查 `stop-status`。本机已持久急停才可发 `local-stop`，结果未知先查状态，不发恢复许可。本人管理端不代填设备回执 |
+
+仅邀请签发时返回本次手输码和二维码。载荷格式 `TANKEI:1:` 加 32 个大写 Base32 字符；手输码每 4 位一组，8 组以短横连接，二者消费同一邀请。申请号和绑定号使用小写非零规范 UUID。`issued → pending → confirmed → bound` 各自独立，不能由前一项推断后一项，更不能推断在线或可执行。
+
 ## A-11 设备连接帧（离线适配器）
 
-`services/core/tankei_core/device_transport.py` 当前只提供离线帧适配，不注册公网或本机 WSS 路由。后续网络处理器必须先把单帧限制在 8192 字节，再交给该适配器；适配器拒绝重复 JSON 字段、未知字段、非对象和无效 UTF-8。
+`services/core/tankei_core/device_transport.py` 提供网络无关的严格帧适配。[本机 WSS 测试](../tests/test_core_device_wss.py)使用 `/v1/devices/connect`、二进制 UTF-8 JSON 帧，网络层和应用层均限制在 8192 字节。拒绝重复 JSON 字段、未知字段、非对象、数组和无效 UTF-8。
 
 连接帧固定字段为 `binding_ref`、`device_id`、`generation`、`nonce`、`signature`。Core 先用 opaque `binding_ref` 查询有效绑定，再用设备持有证明核对 `device_id`、`generation`、`nonce` 和签名；两者任一失败都不创建连接状态。
 
-心跳帧固定为 `kind=heartbeat`、`device_id`、`generation`、`seq`；读数帧固定为 `kind=report`、上述字段和 `metrics`。`metrics` 每项必须是 `{value, sampled_at}`，`sampled_at` 使用带时区的 ISO-8601 字符串。当前代次或设备不匹配、倒序/重复序号、过期身份、撤销或急停闩锁均拒绝。停机请求未收到设备回执时仍保持 `stop_requested`，不允许通过重连恢复上报。
+心跳帧固定为 `kind=heartbeat`、`device_id`、`generation`、`seq`；读数帧固定为 `kind=report`、上述字段和 `metrics`。连接代次、序号均为 `1..9007199254740991`，新代次须大于服务端保存值。摘要中尚未收到第一帧时序号为 0。`metrics` 每项必须是 `{value, sampled_at}`，时间为 UTC（`Z` 或 `+00:00`，最多六位小数）。实验工厂只允许 `battery`（整数 0 至 100）和 `charging`（布尔），值或时间缺失用 `null`，心跳不刷新旧采样。错设备、旧代次、重复或倒序消息不推进状态；急停、撤销和冻结阻断上报。
 
-本节是 WSS 接入前的离线契约，不代表已开放网络端点、证书策略或真机兼容性。
+本节仅说明隔离接口，不代表已开放公网端点、确定生产证书策略或验证真机兼容性。

@@ -1,0 +1,39 @@
+.lab { margin-right: auto; color: var(--muted); font-size: var(--size-label); }
+.auth {
+  max-width: 23rem;
+  margin: clamp(36px, 12vh, 128px) auto var(--space-xl);
+}
+.auth h1 { margin-bottom: var(--space-sm); }
+.auth form, #reentry-form { margin-top: var(--space-xl); }
+.auth label, #reentry-form label {
+  display: grid;
+  gap: var(--space-sm);
+  color: var(--ink);
+  margin-bottom: var(--space-lg);
+}
+.auth input, #reentry-form input { width: 100%; min-width: 0; font-size: var(--size-body); }
+.auth .tk-button { flex-grow: 1; }
+#login { width: 100%; }
+#feedback:empty, #session-error:empty { display: none; }
+#feedback, #session-error { margin-top: var(--space-xl); color: var(--warning); }
+#session-tools { gap: var(--space-lg); }
+@media (max-width: 32rem) {
+  #session-tools { width: 100%; }
+}
+#qr {
+  display: block;
+  width: min(238px, 100%);
+  height: auto;
+  margin: var(--space-lg) auto;
+  image-rendering: pixelated;
+}
+summary { cursor: pointer; color: var(--action-text); line-height: var(--touch); }
+#code, #fingerprint { font-size: var(--size-body); overflow-wrap: anywhere; }
+#workspace[aria-busy=true] .decision { cursor: progress; }
+.next:disabled { color: var(--muted); cursor: wait; }
+.status dd { font-variant-numeric: tabular-nums; }
+/* Keep critical actions legible when the system switches theme. */
+#workspace .tk-button, #workspace #state-badge, .next { transition: none; }
+@media print {
+  body { display: none; }
+}

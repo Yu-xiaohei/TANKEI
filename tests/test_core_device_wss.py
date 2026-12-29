@@ -17,6 +17,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import uvicorn
+from websockets.asyncio.client import connect as async_connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
@@ -32,7 +33,7 @@ from test_core_http import sandbox
 
 
 @contextmanager
-def loopback(app):
+def loopback(app, *, share_cert=False):
     base = ROOT / ".agent-tmp"
     if base.resolve(strict=True).parent != ROOT:
         raise RuntimeError("test directory outside workspace")
@@ -66,7 +67,8 @@ def loopback(app):
                 if not thread.is_alive() or time.monotonic() >= deadline:
                     raise RuntimeError("test server not ready")
                 time.sleep(.02)
-            yield port, ssl.create_default_context(cafile=str(cert))
+            context = ssl.create_default_context(cafile=str(cert))
+            yield (port, context, cert) if share_cert else (port, context)
         finally:
             server.should_exit = True
             thread.join(10)
@@ -104,9 +106,9 @@ class DeviceWssTest(unittest.TestCase):
         finally:
             client.close()
 
-    def socket(self, suffix="", **options):
-        return connect(f"wss://{HOST}:{self.port}/v1/devices/connect{suffix}",
-                       ssl=self.context, proxy=None, open_timeout=5, close_timeout=3, **options)
+    def socket(self):
+        return connect(f"wss://{HOST}:{self.port}/v1/devices/connect",
+                       ssl=self.context, proxy=None, open_timeout=5, close_timeout=3)
 
     def pair(self, method="code"):
         fields = {"pair_ref": self.ref}
@@ -160,6 +162,19 @@ class DeviceWssTest(unittest.TestCase):
         self.post("restore", self.secret, fields | {"device_id": self.device}, expected=403)
         self.assertEqual(self.post("lookup", web, fields), {"state": "revoked"})
 
+    def test_durable_local_stop_cannot_be_replayed_or_used_to_reconnect(self):
+        binding = self.pair()
+        fields = {"pair_ref": self.ref, "device_id": self.device}
+        self.post("local-stop", self.session, fields, expected=403)
+        self.assertEqual(self.post("stop-status", self.secret, fields), {"state": "bound"})
+        self.assertEqual(self.post("local-stop", self.secret, fields), {"state": "stopped"})
+        self.post("local-stop", self.secret, fields, expected=403)
+        self.assertEqual(self.post("stop-status", self.secret, fields), {"state": "stopped"})
+        self.post("restore", self.secret, fields, expected=403)
+        with self.socket() as channel:
+            channel.send(handshake(binding, self.device, self.secret, 1))
+            self.assertEqual(json.loads(channel.recv(timeout=5))["state"], "denied")
+
     def test_qr_payload_bound_then_disconnected_and_reconnected(self):
         binding = self.pair("qr")
         with self.socket() as channel:
@@ -174,18 +189,6 @@ class DeviceWssTest(unittest.TestCase):
                                      "kind": "heartbeat", "seq": 1}).encode())
             self.assertEqual(json.loads(channel.recv(timeout=5))["state"], "denied")
 
-    def test_invalid_frames_and_non_native_socket_requests(self):
-        for suffix, options in (("?debug=1", {}), ("", {"origin": "https://example.invalid"})):
-            with self.assertRaises(InvalidStatus) as failure:
-                with self.socket(suffix, **options):
-                    self.fail("request admitted")
-            self.assertEqual(failure.exception.response.status_code, 403)
-        with self.socket() as channel:
-            channel.send("text-not-binary")
-            with self.assertRaises(ConnectionClosed):
-                channel.recv(timeout=5)
-            self.assertEqual(channel.close_code, 1003)
-
     def test_no_client_authentication_flags_unknown_fields_or_query_tokens(self):
         fields = {"pair_ref": self.ref}
         for body in (fields | {"password_ok": True}, {"pair_ref": uuid4().hex},
@@ -196,3 +199,31 @@ class DeviceWssTest(unittest.TestCase):
         self.post("invite", self.secret, fields, expected=403)
         self.post("invite", self.session, fields, expected=201)
         self.assertEqual(self.post("cancel", self.session, fields), {"state": "cancelled"})
+
+
+class DeviceUpgradeTest(unittest.IsolatedAsyncioTestCase):
+    # A single client loop processes both the HTTP refusal and TLS shutdown.
+    loop_factory = asyncio.SelectorEventLoop
+
+    @classmethod
+    def setUpClass(cls):
+        app = create_device_lab_app(DeviceLab(None))
+        cls.port, cls.context = cls.enterClassContext(loopback(app))
+
+    def socket(self, suffix="", **options):
+        return async_connect(f"wss://{HOST}:{self.port}/v1/devices/connect{suffix}",
+                             ssl=self.context, proxy=None, open_timeout=5, close_timeout=3, **options)
+
+    async def test_upgrade_rejects_query_or_origin(self):
+        for suffix, options in (("?debug=1", {}), ("", {"origin": "https://example.invalid"})):
+            with self.assertRaises(InvalidStatus) as failure:
+                async with self.socket(suffix, **options):
+                    self.fail("request admitted")
+            self.assertEqual(failure.exception.response.status_code, 403)
+
+    async def test_connected_socket_rejects_text(self):
+        async with self.socket() as channel:
+            await channel.send("text-not-binary")
+            with self.assertRaises(ConnectionClosed):
+                await asyncio.wait_for(channel.recv(), timeout=5)
+            self.assertEqual(channel.close_code, 1003)

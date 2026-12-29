@@ -2,6 +2,8 @@
 
 **A-11 设备配对。** 打开[本地配对演练](alpha/pairing.html)。仅使用虚构设备和模拟指纹；确认、设备完成绑定、收到心跳分别显示。上报中断保留旧采样，暂停请求阻断上报但不代替回执，撤销后清空读数。主控 Alpha 共用这份离线页面，不接入 Core。根目录运行 `node tests/test_pairing_web.cjs`，布局截图仅保存在 `output/playwright/test_a11/`。
 
+**A-11 隔离管理页。** [管理页源码](console/index.html)只通过[本机 HTTPS 联测](../../services/core/README.md#本人验证与浏览器联测)加载，不是离线预览或公开站点。实验身份通过密码、模拟短信和动态码登录后可生成单次邀请、核对设备指纹、确认或拒绝配对、请求暂停和撤销。会话由服务端签发，前端不在本地存储中保存凭据。请勿输入真实账号或验证码。
+
 **A-09 双聊计时。** 本地打开[双聊计时页](alpha/a09.html)，按[计时对照单](../../docs/quality/a-09-conversations.md#双聊计时)标记原测试旁聊的发送和结果可见时间。没有聊天接入或联网功能；只在获准窗口内由本人向 Muse 发送。报告只含相对时间。浏览器回归：`node tests/test_muse_clock_web.cjs`。
 
 **H-01。** 本地打开[权限与预算](alpha/h01.html)，按[合测对照单](../../docs/quality/h-01.md)核对两项独立结果。无需启动服务；[记录](alpha/h01-data.js)来自隔离库，须按对照单重新生成，不手改。根目录运行 `node tests/test_h01_web.cjs`，截图在 `output/playwright/test_h01/`。

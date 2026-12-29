@@ -32,6 +32,8 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 
 [测试夹具](../../tests/test_core_cluster.py)在 `.agent-tmp/` 下每次新建独立数据目录，使用随机高端口和一次性随机口令。`initdb` 通过管道接收口令，角色使用 SCRAM 验证；引导前核对实例实际数据目录和大版本。只有夹具持有临时管理员权限。联测后先停进程再清临时目录。异常中断后先核对目录、进程及归属，不删除活动数据目录。不得对现有集群运行夹具中的建库语句。
 
+建议完整回归、浏览器联测与模拟器构建分开运行。独立测试库启动等待 20 秒，关闭检查点允许 90 秒；不改变业务请求期限。关闭失败、超时、进程标记异常或目录无法验证时保留现场并报错，不能把清理失败计为通过。见[夹具异常回归](../../tests/test_core_cluster_shutdown.py)。
+
 ## 启动与停止
 
 [CLI](tankei_core/__main__.py)只读取当前进程的六项设置。由测试夹具分别注入，不提交配置文件。不得借用开发站、正式环境或个人数据库凭据。
@@ -76,6 +78,8 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 | [5 · 权限](tankei_core/permission_schema.py) | 独立本人配对、一次确认及脱敏审计。撤销或冻结使未消费确认失效，恢复连接不能复活许可 | [A-06](../../docs/quality/a-06-permissions.md) |
 | [6 · 预算](tankei_core/budget_schema.py) | 月额、任务额及调用账本。未知费用继续占用，迟到回执按原调用号核对；使用整数微元 | [A-07](../../docs/quality/a-07-budget.md) |
 | [7 · 设备配对](tankei_core/device_schema.py) | 设备所有者、独立会话、单次邀请、设备指纹、绑定与最新连接代次。应用角色只可经限定函数办理，不能直接读写表 | [A-11](../../docs/quality/a-11-pairing.md) |
+| [8 · 登录](tankei_core/device_login_schema.py) | 专用签发身份、短期验证及限次。只有签发方通过独立证明才可核发会话，应用不直接访问两表 | [本人验证](../../tests/test_core_device_login.py) |
+| [9 · 停止查证](tankei_core/device_stop_schema.py) | 仅增设备安全函数，凭设备持有证明和原配对记录核对或确认停止，不下发任务或恢复执行 | [停止回执](../../tests/test_core_device_stop_sync.py) |
 
 数据库只供单个 Core 服务使用，不能让多个服务同时做启动恢复。权限和预算是内部模块，未串接真实执行。合测只离线读取[脱敏回放](../../docs/quality/h-01.md)，不需要启动进程。
 
@@ -115,4 +119,18 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 
 - [DeviceEnrollment](tankei_core/device_enrollment.py)：管理与设备凭据分离。一次性手输码与二维码载荷共用一份邀请，五分钟是实验值。`confirm` 不直接绑定；设备 `bind` 成功才有绑定，回执不明只能 `restore` 原申请。暂停即停报，回执另记，撤权不复活原绑定。
 - [DeviceLab](tankei_core/device_lab.py)：每个绑定独立验证持有证明，首次连接和重连均按数据库代次判定。摘要仅含设备、代次、序号、连接、接收时间、电量和供电状态；心跳不刷新采样。HMAC 验证材料及快照仅在进程内，实验缓存一小时；重启后须重新证明身份，不能沿用旧代次。
-- 结构 7 随隔离库迁移；回退至 6 只允许空库，非空时保留数据并停用实验入口。旧 SQLite 和内存实现仅作回归。测试会话由夹具签发，非真实本人登录；设备冻结不是全系统冻结。见[分项复测](../../docs/quality/a-11-pairing.md)。
+- 结构 7 至 9 随隔离库迁移；降级和重建只允许空库，非空时保留数据并停用实验入口。旧 SQLite 和内存实现仅作回归。测试身份仅供隔离验证；设备冻结不是全系统冻结。见[分项复测](../../docs/quality/a-11-pairing.md)。
+- 设备用原申请、目标和自身凭据调用 `stop-status` 查询停止状态，先在本机保存暂停，再用 `local-stop` 确认。此路径不依赖设备是否已收到绑定答复。丢回执时只查原记录，重复确认不会更新时间。浏览器只能请求暂停，不能替设备回执。
+
+## 本人验证与浏览器联测
+
+仅 [create_console](tankei_core/device_console.py) 挂载浏览器入口。`create_app`、静态站和离线 Alpha 不加载此入口。实验密码、签发材料、短信收件箱与验证器种子由隔离测试在内存创建；校验算法实际执行，不使用真实账号或外部短信服务。单一签发身份与设备所有者关联，不接受客户端选择身份。登录有效期由数据库决定，Web 72 小时、App 15 天；查询和心跳不续期。主动重验密码并成功返回才换发，旧会话同时失效。密码入口、验证尝试、主动续期分别限次；五分钟窗口、三次上限及 TOTP 上一时段容差仅为本机参数。没有生产密钥托管、正式登录凭据、应急 PIN 或跨服务冻结入口。
+
+先完成 `uv sync --locked` 与[被控端构建](../../apps/controlled/README.md#本地复现)，准备好 OpenSSL 3、JDK 17 的 `JAVA_HOME`、Node.js、Chrome 和可通过 `NODE_PATH` 解析的 Playwright。在 `services/core/` 运行下列**独立**测试，不自动计入 `test_core_*.py`：
+
+```powershell
+$env:TANKEI_TEST_ZXING = (Get-ChildItem -LiteralPath "$env:USERPROFILE/.gradle/caches/modules-2/files-2.1/com.google.zxing/core/3.6.0" -Recurse -Filter 'core-3.6.0.jar' | Select-Object -First 1).FullName
+uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_device_console_browser.py -v
+```
+
+测试校验 JAR 的 SHA-256，用被控端的 Java 解析器直接读取管理页 QR，并比对手输码。Chrome 仅访问随机本机端口；Playwright 的请求上下文在本次子进程中额外信任夹具的临时证书，经过 HTTPS 获取响应，不关闭证书验证。输入只通过临时匿名管道传递，不写参数、日志、截图或磁盘。模拟端从 WebSocket 发合成读数，管理页面实际发起配对确认、暂停和撤销，只有设备端能给出停止回执。所有临时监听和数据库随测试停止。

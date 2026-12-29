@@ -2,6 +2,10 @@
 
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
+| `tests/test_core_cluster_shutdown.py` | PostgreSQL 隔离夹具关闭、超时和启动中断 | 随 `test_core_*.py` 运行，只模拟子进程状态 | 随数据库测试长期保留 |
+| `tests/test_core_device_login.py`、`tests/test_core_device_console.py`、`tests/test_core_device_stop_sync.py` | A-11 本人验证、浏览器会话和原申请停止回执 | [Core 复现](../services/core/README.md#复现) | 长期回归；仅用可销毁的本机库与合成身份 |
+| `tests/test_device_console_browser.py`、`tests/test_device_console_web.cjs`、`tests/test_device_console_qr.java` | A-11 Chrome、Android 配对码解析器、Core 联测 | [独立复现](../services/core/README.md#本人验证与浏览器联测) | 测试长期保留；临时证书与编译目录随夹具销毁 |
+| `output/playwright/test_a11/test_console_*.png` | A-11 空白登录页、虚构设备状态截图 | 仅本机查看，截图前校验不含输入、二维码、指纹 | 本轮复核后可由下次复测替换，不发布 |
 | `apps/controlled/src/androidTest/java/com/yunobase/tankei/controlled/test_device_binding.java`、`output/playwright/test_a11/test_node_reopen.png` | A-11 二维码、手输、Android Keystore、丢回执及进程和系统重启探针 | [被控端复现](../apps/controlled/README.md#本地复现) | 随被控端保留；模拟器截图仅本机核验 |
 | `tests/test_core_device_enrollment.py`、`tests/test_core_device_lab.py`、`tests/test_core_device_wss.py` | A-11 隔离库、可信绑定、双端获准摘要和回环 TLS 联测 | [Core 说明](../services/core/README.md#a-11-独立模块) | 长期回归；临时库、证书和密钥随测试销毁 |
 | `tests/test_pairing_web.cjs`、`output/playwright/test_a11/test_pairing_*.png` | A-11 配对演练、确认、断线、暂未回执、撤销与布局 | 根目录 `node tests/test_pairing_web.cjs` | 测试随页面保留；合成截图限本地复核，同次验收完毕后可替换 |

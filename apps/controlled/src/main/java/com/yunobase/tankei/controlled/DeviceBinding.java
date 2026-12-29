@@ -25,6 +25,14 @@ final class DeviceBinding {
         UUID resolve(UUID pair, String device, String secret) throws IOException;
     }
 
+    enum RemoteStop { ACTIVE, REQUESTED, STOPPED }
+    enum StopResult { ACTIVE, UNCONFIRMED, CONFIRMED }
+
+    interface StopEndpoint {
+        RemoteStop inspect(UUID pair, String device, String secret) throws IOException;
+        void confirm(UUID pair, String device, String secret) throws IOException;
+    }
+
     // Never lock the local stop button across disk or endpoint operations.
     private static final Object WRITER = new Object();
     private static final String ALIAS = "tankei.node.binding.v1";
@@ -95,6 +103,34 @@ final class DeviceBinding {
             stop.requireReporting();
             return new ControlledDeviceReportClient(record.device, original.toString(),
                     record.generation, record.secret, stop);
+        }
+    }
+
+    /** A safety-only exchange; it cannot create or resume a report stream. */
+    StopResult syncStop(StopEndpoint remote) {
+        synchronized (WRITER) {
+            try {
+                Record record = load();
+                if (record.pair == null || !record.attempted) throw new IOException("unbound");
+                RemoteStop requested = remote.inspect(record.pair, record.device, record.secret);
+                if (requested == null) throw new IOException("unavailable");
+                if (requested == RemoteStop.ACTIVE && stop.state() == LocalStop.State.NOT_REQUESTED) {
+                    return StopResult.ACTIVE;
+                }
+                stop.invalidateStreams();
+                // The persisted local latch is authoritative even if the original response was lost.
+                if (stop.stop() != LocalStop.State.STOPPED) return StopResult.UNCONFIRMED;
+                if (requested != RemoteStop.STOPPED) {
+                    remote.confirm(record.pair, record.device, record.secret);
+                    if (remote.inspect(record.pair, record.device, record.secret) != RemoteStop.STOPPED) {
+                        return StopResult.UNCONFIRMED;
+                    }
+                }
+                return StopResult.CONFIRMED;
+            } catch (IOException | IllegalStateException unavailable) {
+                stop.invalidateStreams();
+                return StopResult.UNCONFIRMED;
+            }
         }
     }
 

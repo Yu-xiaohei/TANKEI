@@ -143,6 +143,20 @@ class DeviceEnrollment:
     def stop_pending(self, binding_ref, device, secret) -> bool:
         return self._exchange("pending_stop", binding_ref, device, secret) is not None
 
+    def _stop_receipt(self, pair, device, secret, *, confirm):
+        if not _valid(pair) or not _matches(_DEVICE, device) or not _matches(_KEY, secret):
+            return "denied"
+        with transaction(self.config) as conn:
+            row = conn.execute("SELECT tankei.device_stop(%s,%s,%s,%s)",
+                               (pair, device, _digest(secret), confirm)).fetchone()
+            return row[0] or "denied"
+
+    def inspect_stop(self, pair, device, secret):
+        return self._stop_receipt(pair, device, secret, confirm=False)
+
+    def confirm_local_stop(self, pair, device, secret):
+        return self._stop_receipt(pair, device, secret, confirm=True)
+
     def admit_stream(self, binding_ref, device, digest, generation, *, opening: bool) -> bool:
         """Called only by the stream verifier; a public fingerprint cannot advance a generation."""
         return self._exchange("open" if opening else "current", binding_ref, device, digest,

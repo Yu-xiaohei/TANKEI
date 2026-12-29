@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>设备管理 · TANKEI</title>
+  <link rel="icon" href="./brand.svg">
+  <link rel="stylesheet" href="/apps/web/theme.css">
+  <link rel="stylesheet" href="/apps/web/alpha/pairing.css">
+  <link rel="stylesheet" href="./console.css">
+  <script defer src="/apps/web/device-summary.js"></script>
+  <script defer src="./console.js"></script>
+</head>
+<body>
+  <header class="frost">
+    <div class="wrap bar">
+      <div class="brand"><img src="./brand.svg" width="36" height="32" alt="">TANKEI</div>
+      <span class="lab">本机隔离测试</span>
+      <div class="tools" id="session-tools" hidden>
+        <button class="next" id="access" type="button" aria-haspopup="dialog">登录状态</button>
+        <button class="next" id="logout" type="button">退出登录</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="feedback" role="alert">正在核对登录状态</p>
+    <section class="auth" id="auth" hidden>
+      <h1>本人验证</h1>
+      <p>仅限测试身份，请勿输入真实账号信息。</p>
+      <form id="password-form" autocomplete="off" method="post">
+        <label>测试密码<input class="tk-field" id="password" type="password" autocomplete="off" required maxlength="256"></label>
+        <button type="submit" class="tk-button primary" id="login">下一步</button>
+      </form>
+      <form id="codes-form" autocomplete="off" method="post" hidden>
+        <label>短信验证码<input class="tk-field" id="sms" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required></label>
+        <label>验证器动态码<input class="tk-field" id="totp" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" required></label>
+        <div class="actions">
+          <button type="submit" class="tk-button primary" id="verify">验证登录</button>
+          <button type="button" class="tk-button" id="back">返回</button>
+        </div>
+      </form>
+    </section>
+    <div id="management" hidden>
+      <div class="heading">
+        <h1>设备管理</h1>
+        <button type="button" class="next" id="refresh">刷新状态</button>
+      </div>
+      <section id="workspace" class="tk-surface" aria-label="配对管理" aria-busy="true">
+        <div class="profile">
+          <div class="node">
+            <img class="light" src="./node-light.png" width="64" height="64" alt="">
+            <img class="dark" src="./node-dark.png" width="64" height="64" alt="">
+            <div>
+              <h2>TANKEI Node</h2>
+              <p>Android · 只读设备状态</p>
+            </div>
+          </div>
+          <strong id="state-badge" role="status"></strong>
+        </div>
+        <div class="columns">
+          <section class="decision">
+            <h3 id="action-title" tabindex="-1"></h3>
+            <p id="notice"></p>
+            <div id="secret" hidden>
+              <img id="qr" width="238" height="238" alt="本次一次性配对二维码">
+              <details>
+                <summary>手输配对码</summary>
+                <output id="code"></output>
+              </details>
+            </div>
+            <div id="verification" hidden>
+              <p>设备指纹</p>
+              <output id="fingerprint"></output>
+              <label class="match"><input type="checkbox" id="matched">两端显示的指纹一致</label>
+            </div>
+            <div class="actions">
+              <button id="invite" class="tk-button primary" type="button" hidden>生成配对码</button>
+              <button id="confirm" class="tk-button primary" type="button" hidden disabled>确认配对</button>
+              <button id="reject" class="tk-button" type="button" hidden>拒绝</button>
+              <button id="cancel" class="tk-button" type="button" hidden>取消申请</button>
+              <button id="stop" class="tk-button warning" type="button" hidden>请求暂停</button>
+              <button id="revoke" class="tk-button" type="button" hidden>撤销绑定</button>
+            </div>
+          </section>
+          <section class="status" aria-label="只读摘要">
+            <div class="row">
+              <h3>设备状态</h3>
+              <strong id="link-state" class="tk-status"></strong>
+            </div>
+            <dl>
+              <div><dt>最近上报</dt><dd id="reported">未获取</dd></div>
+              <div><dt>电量</dt><dd id="battery">未获取</dd></div>
+              <div><dt>供电状态</dt><dd id="charging">未获取</dd></div>
+              <div><dt>执行许可</dt><dd>未授予</dd></div>
+            </dl>
+          </section>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="session-dialog" aria-labelledby="session-title">
+    <h2 id="session-title">登录状态</h2>
+    <p>当前登录有效至 <time id="session-until"></time></p>
+    <form id="reentry-form" autocomplete="off" method="post">
+      <label>测试密码<input class="tk-field" id="reentry-password" type="password" autocomplete="off"
+                           required maxlength="256" autofocus></label>
+      <p id="session-error" role="alert"></p>
+      <div class="actions">
+        <button id="renew" type="submit" class="tk-button primary">再次登录</button>
+        <button id="end-reentry" type="button" class="tk-button">取消</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="revoke-dialog" aria-labelledby="revoke-title">
+    <h2 id="revoke-title">撤销当前绑定？</h2>
+    <p>原设备将无法继续上报。再次连接需要重新配对。</p>
+    <div class="actions">
+      <button id="keep" class="tk-button" type="button" autofocus>保留绑定</button>
+      <button id="accept-revoke" class="tk-button warning" type="button">确认撤销</button>
+    </div>
+  </dialog>
+</body>
+</html>

@@ -69,13 +69,14 @@ flowchart LR
 
 ### 部署目标与建议代码位置
 
-已建立[设计变量](../../packages/design/)、[主控](../../apps/controller/README.md)与 [Web](../../apps/web/README.md)，覆盖 A-01 及 [A-02 只读摘要](../quality/a-02-status.md)，尚未连接独立的 [A-03 Core](../../services/core/README.md)。其余路径仍是建议。新模块按需迁移已核对的组件，不复制演示审批或假连接。
+已建立[设计变量](../../packages/design/)、[主控](../../apps/controller/README.md)、[Web](../../apps/web/README.md)与独立[被控端](../../apps/controlled/README.md)。[A-11](../quality/a-11-pairing.md) 的管理页只在本机测试工厂与 [Core](../../services/core/README.md) 联测，不是开发站页面；两个 Android Alpha 仍未联网。其余路径按各项计划核验，不将演示审批当作真实授权。
 
 | 路径 | 进程与职责 | 启动依赖和不能做的事 |
 | --- | --- | --- |
 | `packages/design` | 共享设计定义与状态语义，由 Web 和两端 App 按平台实现 | 不依赖业务服务，不持有身份、预算或控制权 |
 | `services/core` | 本地先验证，后续北京部署候选；建议一个 Python / FastAPI 进程承载 HTTP、设备连接和调度 | 先检查隔离库与数据版本，再恢复未决任务，最后开放派发；存储失败不能报接单成功 |
-| `apps/controlled` | Kotlin 被控端 Node 与本地保护；读控件、执行单步、缓存回执 | 先恢复暂停状态，再配对、连接、核对旧指令；不能接收任意系统命令或自行批准任务 |
+| `apps/controlled` | 当前为 Java 被控端 Node 与本地保护，包含凭据存储、帧编解码和急停。设备执行留给后续阶段 | 先恢复暂停状态，再配对、连接、核对旧指令；不能接收任意系统命令或自行批准任务 |
+| `packages/device-wire` | 主控与被控端共用的只读字段编码 | 只负责类型转换，不保存凭据、不产生执行许可 |
 | `apps/controller`、`apps/web` | 主控手机与浏览器各自展示状态、审核、账单及停止入口 | 通过 Core 访问获准数据，不直连数据库或操控手机；正式控制页须通过三重验证 |
 | `services/watchdog` | 香港独立监测进程候选；核对健康、告警、紧急制动 | 独立于业务进程和模型；不读业务正文，不签发许可、解冻或恢复派单 |
 

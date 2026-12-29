@@ -74,7 +74,11 @@ def cluster():
     if base.resolve().parent != ROOT:
         raise RuntimeError("Test directory must be inside the workspace")
     prefix = datetime.now().strftime("tmp_a03_cluster_%Y%m%d_%H%M%S_")
-    with tempfile.TemporaryDirectory(dir=base, prefix=prefix) as tmp:
+    # Never let a finalizer unlink a live cluster after a slow shutdown checkpoint.
+    directory = tempfile.TemporaryDirectory(dir=base, prefix=prefix, delete=False)
+    with directory as tmp:
+        if Path(tmp).resolve(strict=True).parent != base.resolve(strict=True):
+            raise RuntimeError("Unexpected cluster directory")
         data = Path(tmp) / "data"
         port = local_port()
         settings = {
@@ -95,19 +99,27 @@ def cluster():
             start_new_session=os.name != "nt", stdout=subprocess.DEVNULL,
             timeout=45, check=True,
         )
-        ctl = [bindir / "pg_ctl", "-D", data, "-w", "-t", "20"]
+        ctl = [bindir / "pg_ctl", "-D", data, "-w"]
         options = f"-h {HOST} -p {port} -c cluster_name=tankei_test -c unix_socket_directories="
+        ready = False
         try:
             log = Path(tmp) / "postgres.log"
             started = subprocess.run(
-                [*ctl, "-l", log, "-o", options, "start"],
+                [*ctl, "-t", "20", "-l", log, "-o", options, "start"],
                 stdout=subprocess.DEVNULL, env=clean_env(), timeout=30,
             )
             if started.returncode:
                 raise RuntimeError(log.read_text(encoding="utf-8", errors="replace")[-1600:])
+            ready = True
             bootstrap(admin, roles, data)
             yield admin, roles["tankei_migrator"], roles["tankei_app"]
         finally:
-            if (data / "postmaster.pid").exists():
-                subprocess.run([*ctl, "-m", "fast", "stop"], env=clean_env(),
-                               stdout=subprocess.DEVNULL, timeout=30, check=True)
+            marker = data / "postmaster.pid"
+            if marker.is_file():
+                subprocess.run([*ctl, "-t", "90", "-m", "fast", "stop"], env=clean_env(),
+                               stdout=subprocess.DEVNULL, timeout=100, check=True)
+                if marker.exists() or Path(tmp).resolve(strict=True).parent != base.resolve(strict=True):
+                    raise RuntimeError("Unverified PostgreSQL shutdown; retained " + tmp)
+                directory.cleanup()
+            elif ready:
+                raise RuntimeError("Cannot verify PostgreSQL shutdown; retained " + tmp)

@@ -1,0 +1,130 @@
+"""Optional Chrome integration with no installed trust roots or open test control endpoints."""
+
+import base64
+import hashlib
+import json
+import os
+import secrets
+import subprocess
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Timer
+
+from websockets.sync.client import connect
+
+from tankei_core.device_console import create_console
+from test_core_cluster import HOST, ROOT
+from test_core_device_console import ConsoleFixture
+from test_core_device_lab import handshake
+from test_core_device_wss import loopback
+from test_core_http import sandbox
+from test_core_startup import clean_env
+
+
+class BrowserTest(unittest.TestCase):
+    def test_synthetic_console(self):
+        jar = Path(os.environ["TANKEI_TEST_ZXING"]).resolve(strict=True)
+        if hashlib.sha256(jar.read_bytes()).hexdigest() != (
+                "79f35eddfe9d72b3a0c84324a712d6fd4c14263e34cff15cb2ab1f3fad6e5392"):
+            self.fail("Expected pinned ZXing Core 3.6.0")
+        jdk = Path(os.environ["JAVA_HOME"]) / "bin"
+        tmp = ROOT / ".agent-tmp"
+        tmp.mkdir(exist_ok=True)
+        self.assertEqual(tmp.resolve().parent, ROOT)
+        classes = self.enterContext(tempfile.TemporaryDirectory(
+            prefix=datetime.now().strftime("tmp_a11_qr_%Y%m%d_%H%M%S_"), dir=tmp))
+        parser = ROOT / "apps/controlled/src/main/java/com/yunobase/tankei/controlled/PairingCode.java"
+        subprocess.run([jdk / "javac", "-cp", jar, "-d", classes, parser,
+                        ROOT / "tests/test_device_console_qr.java"], check=True, timeout=20)
+        db, settings, _ = self.enterContext(sandbox())
+        lab = ConsoleFixture(db, settings)
+        app = create_console(lab.lab, lab.login)
+        port, tls, cert = self.enterContext(loopback(app, share_cert=True))
+        env = clean_env() | {"NODE_EXTRA_CA_CERTS": os.fspath(cert)}
+        # Test factors travel only through the private pipe, never arguments, logs or screenshots.
+        process = subprocess.Popen(["node", "tests/test_device_console_web.cjs"], cwd=ROOT,
+                                   text=True, encoding="utf-8", env=env,
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        timeout = Timer(120, process.kill)
+        timeout.start()
+        device, secret = "device-browser", secrets.token_urlsafe(32)
+        def reply(value):
+            process.stdin.write(json.dumps(value) + "\n")
+            process.stdin.flush()
+
+        def sessions():
+            return db.execute(
+                "SELECT session_id, expires_at, revoked FROM tankei.device_sessions "
+                "WHERE owner_id=%s ORDER BY issued_at", (lab.owner,)).fetchall()
+
+        try:
+            reply({"origin": f"https://{HOST}:{port}", "password": lab.password})
+            actions = []
+            for line in process.stdout:
+                step = json.loads(line)
+                action = step["action"]
+                actions.append(action)
+                if action == "verify":
+                    reply(lab.codes())
+                elif action == "authenticated":
+                    original = sessions()
+                    self.assertEqual(len(original), 1)
+                    self.assertFalse(original[0][2])
+                    reply({})
+                elif action == "unchanged":
+                    self.assertTrue(sessions() == original)
+                    reply({})
+                elif action == "renewed":
+                    rows = sessions()
+                    self.assertEqual(len(rows), 2)
+                    self.assertTrue(rows[0][:2] == original[0][:2] and rows[0][2])
+                    self.assertTrue(rows[1][1] > original[0][1] and not rows[1][2])
+                    reply({})
+                elif action == "claim":
+                    png = base64.b64decode(step["png"], validate=True)
+                    subprocess.run([jdk / "java", "-Djava.awt.headless=true", "-cp",
+                                    classes + os.pathsep + str(jar),
+                                    "com.yunobase.tankei.controlled.test_device_console_qr"],
+                                   input=step["code"].encode("ascii") + png, timeout=10, check=True)
+                    pair = lab.service.claim(step["code"], device, secret)
+                    self.assertIsNotNone(pair)
+                    reply({})
+                elif action == "bind":
+                    binding = lab.service.bind(pair, device, secret)
+                    self.assertIsNotNone(binding)
+                    self.assertEqual(lab.lab.restore(pair, device, secret), binding)
+                    reply({})
+                elif action == "report":
+                    channel = self.enterContext(connect(f"wss://{HOST}:{port}/v1/devices/connect",
+                                                        ssl=tls, proxy=None))
+                    channel.send(handshake(binding, device, secret, 1))
+                    self.assertEqual(json.loads(channel.recv(timeout=5))["state"], "connected")
+                    sample = {"value": 0, "sampled_at": datetime.now(UTC).isoformat()}
+                    channel.send(json.dumps({
+                        "kind": "report", "device_id": device, "generation": 1, "seq": 1,
+                        "metrics": {"battery": sample},
+                    }).encode())
+                    self.assertEqual(json.loads(channel.recv(timeout=5))["state"], "accepted")
+                    reply({})
+                elif action == "disconnect":
+                    channel.close()
+                    reply({})
+                elif action == "ack":
+                    self.assertEqual(lab.service.inspect_stop(pair, device, secret), "stop_requested")
+                    self.assertEqual(lab.service.confirm_local_stop(pair, device, secret), "stopped")
+                    self.assertEqual(lab.service.inspect_stop(pair, device, secret), "stopped")
+                    reply({})
+                else:
+                    self.fail("unexpected console test action")
+            self.assertEqual(process.wait(timeout=10), 0)
+            self.assertEqual(actions, ["verify", "authenticated", "unchanged", "renewed", "claim",
+                                       "bind", "report", "disconnect", "ack"])
+        finally:
+            timeout.cancel()
+            if process.poll() is None:
+                process.kill()
+            process.wait(timeout=10)
+            process.stdin.close()
+            process.stdout.close()

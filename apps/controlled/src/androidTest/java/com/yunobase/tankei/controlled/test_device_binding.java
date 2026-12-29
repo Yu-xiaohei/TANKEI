@@ -76,6 +76,7 @@ final class test_device_binding {
         rejects(() -> PairingCode.fromPixels(new int[12], 100, 100));
         rejects(() -> PairingCode.fromPixels(new int[12], Integer.MAX_VALUE, 2));
         rejects(() -> PairingCode.fromPixels(new int[128 * 128], 128, 128));
+        checkStopReceipt(context);
 
         File dir = Files.createTempDirectory(context.getNoBackupFilesDir().toPath(), "test_binding_").toFile();
         File state = new File(dir, "record");
@@ -142,6 +143,78 @@ final class test_device_binding {
         } finally {
             if (keys().containsAlias(alias)) keys().deleteEntry(alias);
             Files.deleteIfExists(state.toPath());
+            Files.deleteIfExists(marker.toPath());
+            Files.delete(dir.toPath());
+        }
+    }
+
+    private static void checkStopReceipt(Context context) throws Exception {
+        File dir = Files.createTempDirectory(context.getNoBackupFilesDir().toPath(), "test_stop_receipt_").toFile();
+        File file = new File(dir, "record");
+        File marker = new File(dir, "stop");
+        String alias = "test_tankei_" + UUID.randomUUID();
+        LocalStop gate = new LocalStop(marker, () -> true);
+        Endpoint core = new Endpoint();
+        DeviceBinding slot = new DeviceBinding(file, alias, gate, core);
+        class Receipt implements DeviceBinding.StopEndpoint {
+            DeviceBinding.RemoteStop state = DeviceBinding.RemoteStop.ACTIVE;
+            int writes;
+            boolean lose;
+
+            @Override public DeviceBinding.RemoteStop inspect(UUID pair, String device, String secret) {
+                check(pair.equals(core.pair) && device.equals(core.device) && secret.equals(core.secret),
+                        "wrong stop target");
+                return state;
+            }
+
+            @Override public void confirm(UUID pair, String device, String secret) throws IOException {
+                check(pair.equals(core.pair) && device.equals(core.device) && secret.equals(core.secret),
+                        "wrong confirmation target");
+                check(marker.isFile() && marker.length() == 0, "acknowledged before durable marker");
+                writes++;
+                state = DeviceBinding.RemoteStop.STOPPED;
+                if (lose) throw new IOException("test lost receipt");
+            }
+        }
+        Receipt remote = new Receipt();
+        try {
+            slot.claim(MANUAL);
+            slot.bind();
+            ControlledDeviceReportClient client = slot.reconnect();
+            check(slot.syncStop(remote) == DeviceBinding.StopResult.ACTIVE, "incorrect active state");
+            check(remote.writes == 0, "unsolicited acknowledgement");
+            remote.state = DeviceBinding.RemoteStop.REQUESTED;
+            DeviceBinding unavailable = new DeviceBinding(file, alias,
+                    new LocalStop(null, () -> true), core);
+            check(unavailable.syncStop(remote) == DeviceBinding.StopResult.UNCONFIRMED, "missing local stop");
+            check(remote.writes == 0, "acknowledged storage error");
+            remote.lose = true;
+            check(slot.syncStop(remote) == DeviceBinding.StopResult.UNCONFIRMED, "lost receipt reported");
+            rejects(client::heartbeatFrame);
+            check(remote.writes == 1, "missing acknowledgement");
+            DeviceBinding resumed = new DeviceBinding(file, alias, new LocalStop(marker, () -> true), core);
+            check(resumed.syncStop(remote) == DeviceBinding.StopResult.CONFIRMED, "reconcile receipt");
+            check(remote.writes == 1, "replayed acknowledgement");
+            rejects(resumed::reconnect);
+            remote.lose = false;
+            remote.state = DeviceBinding.RemoteStop.ACTIVE;
+            check(resumed.syncStop(remote) == DeviceBinding.StopResult.CONFIRMED, "local stop not reported");
+            check(remote.writes == 2 && remote.state == DeviceBinding.RemoteStop.STOPPED, "local stop lost");
+            rejects(resumed::reconnect);
+            slot.discard();
+            Files.delete(marker.toPath());
+            LocalStop restarted = new LocalStop(marker, () -> true);
+            DeviceBinding interrupted = new DeviceBinding(file, alias, restarted, core);
+            interrupted.claim(MANUAL);
+            core.loseReply = true;
+            rejects(interrupted::bind);
+            remote.state = DeviceBinding.RemoteStop.REQUESTED;
+            DeviceBinding reopened = new DeviceBinding(file, alias, restarted, core);
+            check(reopened.syncStop(remote) == DeviceBinding.StopResult.CONFIRMED, "missing bind reply");
+            check(remote.writes == 3 && core.calls == 2, "replayed bind while stopped");
+            rejects(reopened::reconnect);
+        } finally {
+            slot.discard();
             Files.deleteIfExists(marker.toPath());
             Files.delete(dir.toPath());
         }
