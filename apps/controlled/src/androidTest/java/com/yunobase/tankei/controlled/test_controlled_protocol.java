@@ -53,7 +53,7 @@ public final class test_controlled_protocol extends Instrumentation {
                 checkLocalStop();
                 results.putString("stream",
                         "PASS: strict frames, UTF-8 size, sequence, stop, storage failure and reopen, "
-                                + "QR/manual, Android Keystore, binding recovery, revocation and stop receipts\n");
+                                + "QR/manual, Android Keystore, claim recovery, binding recovery, revocation and stop receipts\n");
             }
         } catch (Throwable error) {
             results.putString("error", android.util.Log.getStackTraceString(error));

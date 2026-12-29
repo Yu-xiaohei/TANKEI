@@ -109,7 +109,7 @@ class ConsoleTest(unittest.TestCase):
         self.assertFalse(any("/console" in r.path for r in create_app(self.fixture.config).routes))
         self.assertIn(b"TANKEI", self.request("/console/"))
         self.assertIn(b"submit", self.request("/console/console.js"))
-        for path in ("foo", "login", "claim", "bind", "restore", "ack", "pending-stop",
+        for path in ("foo", "login", "claim", "claim-status", "bind", "restore", "ack", "pending-stop",
                      "stop-status", "local-stop"):
             self.request("/console/" + path, {}, status=400)
         for header in ({"Origin": "https://example.invalid"}, {"Origin": "null"},

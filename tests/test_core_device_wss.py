@@ -33,17 +33,18 @@ from test_core_http import sandbox
 
 
 @contextmanager
-def loopback(app, *, share_cert=False):
+def loopback(app, *, share_cert=False, emulator=False):
     base = ROOT / ".agent-tmp"
     if base.resolve(strict=True).parent != ROOT:
         raise RuntimeError("test directory outside workspace")
     with tempfile.TemporaryDirectory(dir=base, prefix=datetime.now().strftime(
             "tmp_a11_tls_%Y%m%d_%H%M%S_")) as tmp:
         cert, key = Path(tmp) / "cert.pem", Path(tmp) / "key.pem"
+        identities = f"IP:{HOST}" + (",IP:10.0.2.2" if emulator else "")
         subprocess.run([
             "openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-noenc",
             "-keyout", key, "-out", cert, "-days", "1", "-subj", "/CN=localhost",
-            "-addext", f"subjectAltName=IP:{HOST}",
+            "-addext", f"subjectAltName={identities}",
         ], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15, check=True)
         port = local_port()
         config = uvicorn.Config(

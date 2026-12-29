@@ -1,5 +1,6 @@
 // Only the disposable Python console fixture supplies input to this test.
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const { mkdirSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { chromium } = require('playwright');
@@ -11,7 +12,7 @@ async function step(action, data = {}) {
 }
 
 async function run() {
-  const { origin, password } = await receive();
+  const { origin, password, native } = await receive();
   assert.match(origin, /^https:\/\/127\.0\.0\.1:\d{5}$/);
   const browser = await chromium.launch({ channel: 'chrome' });
   try {
@@ -109,6 +110,9 @@ async function run() {
     assert.equal(await page.locator('#code').textContent(), '');
     assert.ok(await page.locator('#confirm').isDisabled());
     await fits();
+    const fingerprint = (await page.locator('#fingerprint').textContent()).replaceAll(' ', '');
+    assert.ok(/^[a-f0-9]{64}$/.test(fingerprint));
+    await step('compare', { match: createHash('sha256').update(fingerprint).digest('base64url') });
     await page.locator('#matched').check();
     await click('confirm');
     await state('unknown');
@@ -122,33 +126,45 @@ async function run() {
     await click('refresh');
     await state('bound');
     assert.notEqual(await page.locator('#link-state').textContent(), '在线');
-    await step('report');
-    await click('refresh');
-    await state('online');
-    assert.equal(await page.locator('#battery').textContent(), '0%');
-    assert.equal(await page.locator('#charging').textContent(), '未获取');
-    await page.emulateMedia({ colorScheme: 'dark' });
-    await fits();
-    await capture('online');
-    await page.clock.fastForward(62_000);
-    await state('stale');
-    assert.match(await page.locator('#battery').textContent(), /上次/);
-    await step('disconnect');
-    await click('refresh');
-    await state('disconnected');
-    assert.match(await page.locator('#battery').textContent(), /上次/);
+    if (native) {
+      assert.equal(await page.locator('#battery').textContent(), '未获取');
+      await capture('bound');
+    } else {
+      await step('report');
+      await click('refresh');
+      await state('online');
+      assert.equal(await page.locator('#battery').textContent(), '0%');
+      assert.equal(await page.locator('#charging').textContent(), '未获取');
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await fits();
+      await capture('online');
+      await page.clock.fastForward(62_000);
+      await state('stale');
+      assert.match(await page.locator('#battery').textContent(), /上次/);
+      await step('disconnect');
+      await click('refresh');
+      await state('disconnected');
+      assert.match(await page.locator('#battery').textContent(), /上次/);
+    }
     await click('stop');
     await state('stop_requested');
     assert.equal(await page.locator('#battery').textContent(), '未获取');
+    if (native) await capture('stop_requested');
     await step('ack');
     await click('refresh');
     await state('stopped');
+    if (native) {
+      await page.setViewportSize({width: 390, height: 844});
+      await page.emulateMedia({ colorScheme: 'dark' });
+      await capture('stopped');
+    }
     await click('revoke');
     await page.keyboard.press('Escape');
     await state('stopped');
     await click('revoke');
     await click('accept-revoke');
     await state('revoked');
+    if (native) await step('revoked');
     await click('logout');
     await visible('password');
     assert.ok(await page.locator('#access').isHidden());

@@ -129,6 +129,14 @@ class DeviceEnrollment:
             return None
         return self._exchange("claim", None, device, secret, _digest(value))
 
+    def claim_status(self, device, secret) -> tuple[str, UUID] | None:
+        """The original key identifies a unique claim even if its reply never arrived."""
+        if not _matches(_DEVICE, device) or not _matches(_KEY, secret):
+            return None
+        with transaction(self.config) as conn:
+            return conn.execute("SELECT * FROM tankei.device_claim_status(%s,%s)",
+                                (device, _digest(secret))).fetchone()
+
     def bind(self, ref, device, secret) -> UUID | None:
         return self._exchange("bind", ref, device, secret)
 

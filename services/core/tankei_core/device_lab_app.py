@@ -23,7 +23,7 @@ _STOP = {"binding_ref", "device_id"}
 _FIELDS = {
     "invite": _PAIR, "lookup": _PAIR, "confirm": _DECISION, "reject": _DECISION,
     "revoke": _PAIR, "cancel": _PAIR, "stop": _PAIR, "freeze": set(), "snapshot": _PAIR,
-    "claim": {"code", "device_id"}, "bind": _TARGET, "restore": _TARGET,
+    "claim": {"code", "device_id"}, "claim-status": {"device_id"}, "bind": _TARGET, "restore": _TARGET,
     "pending-stop": _STOP, "ack": _STOP,
     "stop-status": _TARGET, "local-stop": _TARGET,
 }
@@ -61,6 +61,9 @@ def _dispatch(lab, action, token, raw):
     if action == "claim":
         pair = service.claim(data["code"], device, token)
         return (200, {"state": "pending", "pair_ref": str(pair)}) if pair else DENIED
+    if action == "claim-status":
+        status = service.claim_status(device, token)
+        return (200, {"state": status[0], "pair_ref": str(status[1])}) if status else DENIED
     if action == "lookup":
         view = service.lookup(token, ref)
         if view is None:

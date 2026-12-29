@@ -80,6 +80,7 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 | [7 · 设备配对](tankei_core/device_schema.py) | 设备所有者、独立会话、单次邀请、设备指纹、绑定与最新连接代次。应用角色只可经限定函数办理，不能直接读写表 | [A-11](../../docs/quality/a-11-pairing.md) |
 | [8 · 登录](tankei_core/device_login_schema.py) | 专用签发身份、短期验证及限次。只有签发方通过独立证明才可核发会话，应用不直接访问两表 | [本人验证](../../tests/test_core_device_login.py) |
 | [9 · 停止查证](tankei_core/device_stop_schema.py) | 仅增设备安全函数，凭设备持有证明和原配对记录核对或确认停止，不下发任务或恢复执行 | [停止回执](../../tests/test_core_device_stop_sync.py) |
+| [10 · 申请查证](tankei_core/device_claim_schema.py) | 按原设备持有证明和目标只读查证，未确认或旧绑定尚未释放时不放行 | [申请查证](../../tests/test_core_device_claim_status.py) |
 
 数据库只供单个 Core 服务使用，不能让多个服务同时做启动恢复。权限和预算是内部模块，未串接真实执行。合测只离线读取[脱敏回放](../../docs/quality/h-01.md)，不需要启动进程。
 
@@ -111,7 +112,7 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 
 ## A-11 独立模块
 
-`010.16` 的[独立工厂](tankei_core/device_lab_app.py)仅用于本机回环 TLS 测试，拒绝明文、查询串、跨站来源和 Cookie。默认 `serve` 不挂载配对路由、不开 WebSocket。`test_core_device_wss.py` 还需 PATH 上的 OpenSSL 3 CLI（本机 3.6.2）及开发依赖 `websockets==17.4`。测试创建临时证书，仅本次客户端信任，核验主机和证书，不修改系统信任，不接手机。
+[独立工厂](tankei_core/device_lab_app.py)仅用于本机回环 TLS 测试，设备接口拒绝明文、查询串、网页来源和 Cookie。默认 `serve` 不挂载配对路由、不开 WebSocket。`test_core_device_wss.py` 还需 PATH 上的 OpenSSL 3 CLI（本机 3.6.2）及开发依赖 `websockets==17.4`。测试创建临时证书，仅本次客户端信任，核验主机和证书，不修改系统信任，不接真机。
 
 ```powershell
 uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test_core_device_*.py" -v
@@ -119,7 +120,8 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 
 - [DeviceEnrollment](tankei_core/device_enrollment.py)：管理与设备凭据分离。一次性手输码与二维码载荷共用一份邀请，五分钟是实验值。`confirm` 不直接绑定；设备 `bind` 成功才有绑定，回执不明只能 `restore` 原申请。暂停即停报，回执另记，撤权不复活原绑定。
 - [DeviceLab](tankei_core/device_lab.py)：每个绑定独立验证持有证明，首次连接和重连均按数据库代次判定。摘要仅含设备、代次、序号、连接、接收时间、电量和供电状态；心跳不刷新采样。HMAC 验证材料及快照仅在进程内，实验缓存一小时；重启后须重新证明身份，不能沿用旧代次。
-- 结构 7 至 9 随隔离库迁移；降级和重建只允许空库，非空时保留数据并停用实验入口。旧 SQLite 和内存实现仅作回归。测试身份仅供隔离验证；设备冻结不是全系统冻结。见[分项复测](../../docs/quality/a-11-pairing.md)。
+- 结构 7 至 10 随隔离库迁移；降级和重建只允许空库，非空时保留数据并停用实验入口。旧 SQLite 和内存实现仅作回归。测试身份仅供隔离验证；设备冻结不是全系统冻结。见[分项复测](../../docs/quality/a-11-pairing.md)。
+- `claim-status` 仅接受原申请设备的证明，查回当前阶段和原申请号，不续期、不绑定、不签发凭据。设备提交绑定前仍须重新通过数据库的实际检查。
 - 设备用原申请、目标和自身凭据调用 `stop-status` 查询停止状态，先在本机保存暂停，再用 `local-stop` 确认。此路径不依赖设备是否已收到绑定答复。丢回执时只查原记录，重复确认不会更新时间。浏览器只能请求暂停，不能替设备回执。
 
 ## 本人验证与浏览器联测
@@ -134,3 +136,5 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_
 ```
 
 测试校验 JAR 的 SHA-256，用被控端的 Java 解析器直接读取管理页 QR，并比对手输码。Chrome 仅访问随机本机端口；Playwright 的请求上下文在本次子进程中额外信任夹具的临时证书，经过 HTTPS 获取响应，不关闭证书验证。输入只通过临时匿名管道传递，不写参数、日志、截图或磁盘。模拟端从 WebSocket 发合成读数，管理页面实际发起配对确认、暂停和撤销，只有设备端能给出停止回执。所有临时监听和数据库随测试停止。
+
+上面是未设置 `TANKEI_TEST_AVD` 的默认路径，发送端为 Python。[模拟器路径](../../apps/controlled/README.md#模拟器与管理页联测)改用 Node Lab 独立发起 HTTPS 申请、查证、绑定与停机回执，不发送合成读数。仅此路径由[测试驱动](../../tests/test_device_lab_emulator.py)挂载临时的单次图片传递端点，检查请求来源和本轮仪器进程的持有证明。该端点不在 Core 工厂中，不允许站点或真实服务复用。两种测试串行执行，分别留证。

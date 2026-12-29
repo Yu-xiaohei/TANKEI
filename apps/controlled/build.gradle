@@ -23,6 +23,7 @@ def prepareNodeResources = tasks.register('prepareNodeResources', Sync) {
 }
 
 def alphaResources = layout.buildDirectory.dir('generated/alpha/res')
+def deviceLab = providers.gradleProperty('tankeiDeviceLab').orNull == 'true'
 def prepareAlphaResources = tasks.register('prepareAlphaResources', Sync) {
     into alphaResources
     from('../controller/src/debug/res') {
@@ -39,14 +40,21 @@ android {
         applicationId = 'com.yunobase.tankei.controlled'
         minSdk = 30
         targetSdk = 35
-        versionCode = 4
-        versionName = 'v0.1.0.0-alpha010.18.1229'
-        testInstrumentationRunner = 'com.yunobase.tankei.controlled.test_controlled_protocol'
+        versionCode = 5
+        versionName = 'v0.1.0.0-alpha010.19.1229'
+        testInstrumentationRunner = deviceLab ? 'com.yunobase.tankei.controlled.test_device_https' :
+                'com.yunobase.tankei.controlled.test_controlled_protocol'
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = '.alpha'
+        }
+        if (deviceLab) {
+            lab {
+                initWith debug
+                applicationIdSuffix = '.alpha.lab'
+            }
         }
     }
 
@@ -63,12 +71,16 @@ android {
     sourceSets.main.java.srcDir('../../packages/device-wire/src/main/java')
     sourceSets.main.res.srcDir(nodeResources.get().asFile)
     sourceSets.debug.res.srcDir(alphaResources.get().asFile)
+    if (deviceLab) {
+        testBuildType = 'lab'
+        sourceSets.lab.res.srcDir(alphaResources.get().asFile)
+    }
 }
 
 tasks.named('preBuild').configure {
     dependsOn prepareNodeResources
 }
 
-tasks.matching { it.name == 'preDebugBuild' }.configureEach {
+tasks.matching { it.name in ['preDebugBuild', 'preLabBuild'] }.configureEach {
     dependsOn prepareAlphaResources
 }

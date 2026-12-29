@@ -39,16 +39,30 @@ final class test_device_binding {
         final UUID binding = UUID.randomUUID();
         String device;
         String secret;
+        int claims;
         int calls;
+        boolean loseClaim;
+        boolean wrongReference;
+        boolean pending;
         boolean loseReply;
         boolean cancelled;
 
-        @Override public UUID claim(String code, String device, String secret) {
+        @Override public UUID claim(String code, String device, String secret) throws IOException {
             check(code.equals(MANUAL) && device.matches("device-[a-z0-9]{32}"), "claim fields");
             check(secret.matches("[A-Za-z0-9_-]{43}"), "secret encoding");
             this.device = device;
             this.secret = secret;
+            claims++;
+            if (loseClaim) throw new IOException("test lost claim");
             return pair;
+        }
+
+        @Override public DeviceBinding.Claim status(String device, String secret) {
+            check(this.device.equals(device) && this.secret.equals(secret), "claim identity changed");
+            if (cancelled) return null;
+            return new DeviceBinding.Claim(wrongReference ? UUID.randomUUID() : pair,
+                    pending ? DeviceBinding.Phase.PENDING
+                            : calls == claims ? DeviceBinding.Phase.BOUND : DeviceBinding.Phase.CONFIRMED);
         }
 
         @Override public UUID bind(UUID ref, String device, String secret) throws IOException {
@@ -76,6 +90,7 @@ final class test_device_binding {
         rejects(() -> PairingCode.fromPixels(new int[12], 100, 100));
         rejects(() -> PairingCode.fromPixels(new int[12], Integer.MAX_VALUE, 2));
         rejects(() -> PairingCode.fromPixels(new int[128 * 128], 128, 128));
+        checkInterruptedClaim(context);
         checkStopReceipt(context);
 
         File dir = Files.createTempDirectory(context.getNoBackupFilesDir().toPath(), "test_binding_").toFile();
@@ -143,6 +158,48 @@ final class test_device_binding {
         } finally {
             if (keys().containsAlias(alias)) keys().deleteEntry(alias);
             Files.deleteIfExists(state.toPath());
+            Files.deleteIfExists(marker.toPath());
+            Files.delete(dir.toPath());
+        }
+    }
+
+    private static void checkInterruptedClaim(Context context) throws Exception {
+        File dir = Files.createTempDirectory(context.getNoBackupFilesDir().toPath(), "test_claim_status_").toFile();
+        File path = new File(dir, "record");
+        File marker = new File(dir, "stop");
+        String alias = "test_tankei_" + UUID.randomUUID();
+        Endpoint core = new Endpoint();
+        LocalStop gate = new LocalStop(marker, () -> true);
+        DeviceBinding slot = new DeviceBinding(path, alias, gate, core);
+        try {
+            core.loseClaim = true;
+            core.pending = true;
+            rejects(() -> slot.claim(MANUAL));
+            DeviceBinding recovered = new DeviceBinding(path, alias, gate, core);
+            rejects(() -> recovered.claim(MANUAL));
+            check(recovered.review().phase() == DeviceBinding.Phase.PENDING, "lost pending reference");
+            String fingerprint = recovered.review().fingerprint();
+            check(fingerprint.matches("[a-f0-9]{64}"), "missing fingerprint");
+            check(!recovered.review().toString().contains(fingerprint), "fingerprint in debug view");
+            check(recovered.bind() == DeviceBinding.Phase.PENDING, "premature binding");
+            check(core.claims == 1 && core.calls == 0, "replayed pending request");
+            DeviceBinding reopened = new DeviceBinding(path, alias, gate, core);
+            core.pending = false;
+            core.wrongReference = true;
+            rejects(reopened::bind);
+            check(core.calls == 0, "accepted a different reference");
+            core.wrongReference = false;
+            check(reopened.review().phase() == DeviceBinding.Phase.CONFIRMED, "approval unavailable");
+            check(fingerprint.equals(reopened.review().fingerprint()), "device identity changed");
+            check(reopened.bind() == DeviceBinding.Phase.BOUND, "approved device could not bind");
+            rejects(reopened::bind);
+            check(core.claims == 1 && core.calls == 1, "duplicate binding");
+            check(reopened.review().phase() == DeviceBinding.Phase.BOUND, "binding not readable");
+            core.cancelled = true;
+            rejects(reopened::review);
+            rejects(reopened::reconnect);
+        } finally {
+            slot.discard();
             Files.deleteIfExists(marker.toPath());
             Files.delete(dir.toPath());
         }
@@ -227,8 +284,12 @@ final class test_device_binding {
         String alias = "test_tankei_restart_v1";
         LocalStop gate = new LocalStop(new File(root, "test_binding_stop"), () -> true);
         DeviceBinding slot = new DeviceBinding(path, alias, gate, new DeviceBinding.Endpoint() {
+            private final UUID candidate = UUID.randomUUID();
             @Override public UUID claim(String code, String device, String secret) {
-                return UUID.randomUUID();
+                return candidate;
+            }
+            @Override public DeviceBinding.Claim status(String device, String secret) {
+                return new DeviceBinding.Claim(candidate, DeviceBinding.Phase.CONFIRMED);
             }
             @Override public UUID bind(UUID pair, String device, String secret) {
                 return resolve(pair, device, secret);

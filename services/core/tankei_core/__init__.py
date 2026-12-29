@@ -12,9 +12,11 @@ MODULE_VERSIONS = {
         "device_schema", "device_lab",
     ), "v0.1.0.0-alpha010.16.1229"),
     **dict.fromkeys((
-        "device_login", "device_login_schema", "device_console", "device_lab_app",
-        "device_enrollment", "device_stop_schema",
+        "device_login", "device_login_schema", "device_console", "device_stop_schema",
     ), "v0.1.0.0-alpha010.18.1229"),
+    **dict.fromkeys((
+        "device_enrollment", "device_lab_app", "device_claim_schema",
+    ), "v0.1.0.0-alpha010.19.1229"),
     "muse_resume": "v0.1.0.0-alpha011.1.1226",
 }
 VERSION = MODULE_VERSIONS["muse_resume"]

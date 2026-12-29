@@ -19,8 +19,17 @@ import java.util.UUID;
 
 /** One device slot, used off the UI thread. The owner decision belongs only to Core. */
 final class DeviceBinding {
+    enum Phase { PENDING, CONFIRMED, BOUND }
+    record Claim(UUID pair, Phase phase) {
+        @Override public String toString() { return "Claim[" + phase + "]"; }
+    }
+    record Review(Phase phase, String fingerprint) {
+        @Override public String toString() { return "Review[" + phase + "]"; }
+    }
+
     interface Endpoint {
         UUID claim(String manual, String device, String secret) throws IOException;
+        Claim status(String device, String secret) throws IOException;
         UUID bind(UUID pair, String device, String secret) throws IOException;
         UUID resolve(UUID pair, String device, String secret) throws IOException;
     }
@@ -72,16 +81,49 @@ final class DeviceBinding {
         }
     }
 
-    void bind() throws IOException {
+    Review review() throws IOException {
+        synchronized (WRITER) {
+            stop.requireReporting();
+            try {
+                Record record = load();
+                return new Review(checkClaim(record), fingerprint(record.secret));
+            } catch (IOException | IllegalStateException unavailable) {
+                stop.invalidateStreams();
+                throw unavailable;
+            }
+        }
+    }
+
+    private Phase checkClaim(Record record) throws IOException {
+        Claim claim = endpoint.status(record.device, record.secret);
+        stop.requireReporting();
+        if (claim == null || claim.phase() == null) throw new IOException("claim unavailable");
+        UUID pair = required(claim.pair());
+        if ((record.pair != null && !record.pair.equals(pair)) ||
+                record.attempted != (claim.phase() == Phase.BOUND)) {
+            throw new IOException("claim not reconciled");
+        }
+        // A lost claim reply leaves a device key but no reference. Never resubmit the invitation.
+        if (record.pair == null) {
+            record.pair = pair;
+            persist(record);
+        }
+        return claim.phase();
+    }
+
+    Phase bind() throws IOException {
         synchronized (WRITER) {
             stop.requireReporting();
             Record record = load();
-            if (record.pair == null || record.attempted) throw new IllegalStateException("cannot bind");
+            if (record.attempted) throw new IllegalStateException("cannot bind");
+            if (checkClaim(record) == Phase.PENDING) return Phase.PENDING;
             record.attempted = true;
             persist(record);
             stop.requireReporting();
             record.binding = required(endpoint.bind(record.pair, record.device, record.secret));
             persist(record);
+            stop.requireReporting();
+            return Phase.BOUND;
         }
     }
 

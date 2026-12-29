@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -21,6 +22,7 @@ from test_core_device_lab import handshake
 from test_core_device_wss import loopback
 from test_core_http import sandbox
 from test_core_startup import clean_env
+from test_device_lab_emulator import AndroidProbe, check_value
 
 
 class BrowserTest(unittest.TestCase):
@@ -41,7 +43,11 @@ class BrowserTest(unittest.TestCase):
         db, settings, _ = self.enterContext(sandbox())
         lab = ConsoleFixture(db, settings)
         app = create_console(lab.lab, lab.login)
-        port, tls, cert = self.enterContext(loopback(app, share_cert=True))
+        serial = os.environ.get("TANKEI_TEST_AVD")
+        native = AndroidProbe(app, serial) if serial is not None else None
+        port, tls, cert = self.enterContext(loopback(app, share_cert=True, emulator=native is not None))
+        if native:
+            native.configure(port, cert)
         env = clean_env() | {"NODE_EXTRA_CA_CERTS": os.fspath(cert)}
         # Test factors travel only through the private pipe, never arguments, logs or screenshots.
         process = subprocess.Popen(["node", "tests/test_device_console_web.cjs"], cwd=ROOT,
@@ -60,7 +66,7 @@ class BrowserTest(unittest.TestCase):
                 "WHERE owner_id=%s ORDER BY issued_at", (lab.owner,)).fetchall()
 
         try:
-            reply({"origin": f"https://{HOST}:{port}", "password": lab.password})
+            reply({"origin": f"https://{HOST}:{port}", "password": lab.password, "native": native is not None})
             actions = []
             for line in process.stdout:
                 step = json.loads(line)
@@ -88,13 +94,30 @@ class BrowserTest(unittest.TestCase):
                                     classes + os.pathsep + str(jar),
                                     "com.yunobase.tankei.controlled.test_device_console_qr"],
                                    input=step["code"].encode("ascii") + png, timeout=10, check=True)
-                    pair = lab.service.claim(step["code"], device, secret)
-                    self.assertIsNotNone(pair)
+                    if native:
+                        native.image = png
+                        self.addCleanup(native.run, "discard")
+                        native.run("claim")
+                        expected = native.match
+                    else:
+                        self.assertIsNotNone(lab.service.claim(step["code"], device, secret))
+                        # Simulate losing the reply: only the device proof survives.
+                        state, pair = lab.service.claim_status(device, secret)
+                        self.assertEqual(state, "pending")
+                        expected = check_value(hashlib.sha256(hashlib.sha256(secret.encode()).digest()).hexdigest())
+                    reply({})
+                elif action == "compare":
+                    self.assertTrue(expected and hmac.compare_digest(expected, step["match"]))
                     reply({})
                 elif action == "bind":
-                    binding = lab.service.bind(pair, device, secret)
-                    self.assertIsNotNone(binding)
-                    self.assertEqual(lab.lab.restore(pair, device, secret), binding)
+                    if native:
+                        native.run("bind")
+                    else:
+                        self.assertTrue(lab.service.claim_status(device, secret) == ("confirmed", pair))
+                        binding = lab.service.bind(pair, device, secret)
+                        self.assertIsNotNone(binding)
+                        self.assertTrue(lab.service.claim_status(device, secret) == ("bound", pair))
+                        self.assertEqual(lab.lab.restore(pair, device, secret), binding)
                     reply({})
                 elif action == "report":
                     channel = self.enterContext(connect(f"wss://{HOST}:{port}/v1/devices/connect",
@@ -112,15 +135,23 @@ class BrowserTest(unittest.TestCase):
                     channel.close()
                     reply({})
                 elif action == "ack":
-                    self.assertEqual(lab.service.inspect_stop(pair, device, secret), "stop_requested")
-                    self.assertEqual(lab.service.confirm_local_stop(pair, device, secret), "stopped")
-                    self.assertEqual(lab.service.inspect_stop(pair, device, secret), "stopped")
+                    if native:
+                        native.run("stop")
+                    else:
+                        self.assertEqual(lab.service.inspect_stop(pair, device, secret), "stop_requested")
+                        self.assertEqual(lab.service.confirm_local_stop(pair, device, secret), "stopped")
+                        self.assertEqual(lab.service.inspect_stop(pair, device, secret), "stopped")
+                    reply({})
+                elif action == "revoked" and native:
+                    native.run("revoked")
+                    native.assert_trace()
                     reply({})
                 else:
                     self.fail("unexpected console test action")
             self.assertEqual(process.wait(timeout=10), 0)
-            self.assertEqual(actions, ["verify", "authenticated", "unchanged", "renewed", "claim",
-                                       "bind", "report", "disconnect", "ack"])
+            tail = ["ack", "revoked"] if native else ["report", "disconnect", "ack"]
+            self.assertEqual(actions, ["verify", "authenticated", "unchanged", "renewed",
+                                       "claim", "compare", "bind", *tail])
         finally:
             timeout.cancel()
             if process.poll() is None:

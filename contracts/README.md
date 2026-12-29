@@ -53,6 +53,7 @@
 | 本人验证 | `POST /console/begin` 收测试密码，`finish` 核对本轮短信测试码及验证器动态码。三项通过才签发 Web 会话，浏览器仅用同源安全 Cookie，不向 JS 返回会话凭据。`session` 查状态不续期；`reenter` 仅有效会话主动验证密码后换发。若本会话的有效确认正待设备绑定，暂不换发。`logout` 仍在服务端直接撤销。客户端不能指定本人或延长有效期 |
 | 本人管理 | `POST /console/{操作}` 仅限同源已登录 Web，额外校验 `X-Tankei-Console: 1`；原生夹具用 `POST /v1/pairing/{操作}` 加独立本人 Bearer，拒绝网页 Origin / Cookie。`invite` 创建，`lookup` 查原申请，`confirm` / `reject` 同时核对设备和指纹，`cancel` 取消，`stop` 先停报，`revoke` 撤销，`snapshot` 查获准摘要 |
 | 设备申请 | 仅 `/v1/pairing/`，设备 Bearer 与本人凭据分开。`claim` 提交 `device_id` 及手输码或 QR 载荷后只得 `pair_ref`；`bind` 同一设备、原申请且已确认才建立唯一绑定；回执不明用 `restore` 核对，不重放。申请、凭据、指纹和验证码均不写 URL 或日志 |
+| 申请查证 | `claim-status` 只收 `device_id` 及原设备 Bearer，返回 `state` 和原 `pair_ref`。申请答复未收到时不重发 `claim`。`pending` 仍需等待（包括旧绑定尚未释放），`confirmed` 可尝试一次 `bind`，`bound` 表示已有绑定；状态不是授权，提交时仍需原子核验。过期未绑定、已停止、撤权或证明不符均不返回原引用；查证停止另走 `stop-status` |
 | 停止 | 管理端请求后显示 `stop_requested`。设备可按 `binding_ref` 与 `device_id` 读 `pending-stop` 并在实际停止后 `ack`。若绑定回执未保存，可用原 `pair_ref`、`device_id` 和设备凭据查 `stop-status`。本机已持久急停才可发 `local-stop`，结果未知先查状态，不发恢复许可。本人管理端不代填设备回执 |
 
 仅邀请签发时返回本次手输码和二维码。载荷格式 `TANKEI:1:` 加 32 个大写 Base32 字符；手输码每 4 位一组，8 组以短横连接，二者消费同一邀请。申请号和绑定号使用小写非零规范 UUID。`issued → pending → confirmed → bound` 各自独立，不能由前一项推断后一项，更不能推断在线或可执行。

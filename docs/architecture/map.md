@@ -69,7 +69,7 @@ flowchart LR
 
 ### 部署目标与建议代码位置
 
-已建立[设计变量](../../packages/design/)、[主控](../../apps/controller/README.md)、[Web](../../apps/web/README.md)与独立[被控端](../../apps/controlled/README.md)。[A-11](../quality/a-11-pairing.md) 的管理页只在本机测试工厂与 [Core](../../services/core/README.md) 联测，不是开发站页面；两个 Android Alpha 仍未联网。其余路径按各项计划核验，不将演示审批当作真实授权。
+已建立[设计变量](../../packages/design/)、[主控](../../apps/controller/README.md)、[Web](../../apps/web/README.md)与独立[被控端](../../apps/controlled/README.md)。[A-11](../quality/a-11-pairing.md) 的管理页和专用模拟器 Lab 包已在回环 HTTPS 与 [Core](../../services/core/README.md) 联测。常规 Android Alpha 仍离线，公开开发站不提供管理或配对接口。其余路径按各项计划核验，不将演示审批当作真实授权。
 
 | 路径 | 进程与职责 | 启动依赖和不能做的事 |
 | --- | --- | --- |
