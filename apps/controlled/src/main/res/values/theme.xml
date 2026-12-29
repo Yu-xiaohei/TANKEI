@@ -1,0 +1,40 @@
+<resources>
+    <color name="node_background">#F5F3EE</color>
+    <style name="Theme.Node" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/node_background</item>
+        <item name="android:windowLightStatusBar">?android:attr/isLightTheme</item>
+        <item name="android:windowLightNavigationBar">?android:attr/isLightTheme</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:colorAccent">@color/tk_action_text</item>
+        <item name="android:textColorPrimary">@color/tk_ink</item>
+        <item name="android:textColorSecondary">@color/tk_muted</item>
+    </style>
+    <style name="NodeRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:baselineAligned">true</item>
+        <item name="android:paddingVertical">@dimen/tk_space_md</item>
+    </style>
+    <style name="NodeLabel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/tk_muted</item>
+        <item name="android:textSize">@dimen/tk_size_body</item>
+    </style>
+    <style name="NodeValue" parent="NodeLabel">
+        <item name="android:textColor">@color/tk_ink</item>
+        <item name="android:textFontWeight">@integer/tk_weight_subhead</item>
+        <item name="android:gravity">end</item>
+    </style>
+    <style name="NodeLine">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:background">@color/tk_line</item>
+    </style>
+</resources>

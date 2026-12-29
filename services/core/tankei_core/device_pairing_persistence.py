@@ -52,6 +52,7 @@ class PersistentBindingLedger:
         self._db = sqlite3.connect(path, timeout=5, isolation_level=None)
         self._db.execute("PRAGMA foreign_keys = ON")
         self._db.execute("PRAGMA busy_timeout = 5000")
+        self._db.execute("CREATE TABLE IF NOT EXISTS pairing_freeze (id INTEGER PRIMARY KEY CHECK(id=1))")
         self._db.execute(
             """
             CREATE TABLE IF NOT EXISTS pair_bindings (
@@ -99,13 +100,19 @@ class PersistentBindingLedger:
             return "denied"
         try:
             expires = _timestamp(expires_at)
-            current = _timestamp(now)
+            _timestamp(now)
         except ValueError:
             return "denied"
         if now >= expires_at:
             return "denied"
         try:
             self._db.execute("BEGIN IMMEDIATE")
+            if self._db.execute("""
+                SELECT 1 FROM pairing_freeze UNION ALL
+                SELECT 1 FROM pair_bindings WHERE state='frozen' LIMIT 1
+            """).fetchone():
+                self._db.execute("ROLLBACK")
+                return "denied"
             self._db.execute(
                 """
                 INSERT INTO pair_bindings
@@ -144,13 +151,14 @@ class PersistentBindingLedger:
 
     def lookup(self, pair_ref: UUID, *, now: datetime) -> BindingRecord | None:
         try:
-            current = _timestamp(now)
+            _timestamp(now)
         except ValueError:
             return None
         row = self._row(pair_ref)
-        if row and row[3] == "pending" and current >= row[2]:
+        if row and row[3] in ("pending", "confirmed") and now >= _datetime(row[2]):
             self._db.execute(
-                "UPDATE pair_bindings SET state = 'expired' WHERE pair_ref = ? AND state = 'pending'",
+                """UPDATE pair_bindings SET state='expired', credential_digest=NULL
+                   WHERE pair_ref=? AND state IN ('pending','confirmed')""",
                 (str(pair_ref),),
             )
             row = self._row(pair_ref)
@@ -176,10 +184,10 @@ class PersistentBindingLedger:
 
     def decide(self, pair_ref: UUID, target: str, choice: str, *, now: datetime) -> str:
         states = {"confirm": "confirmed", "reject": "rejected", "cancel": "cancelled"}
-        if type(target) is not str or choice not in states:
+        if type(target) is not str or type(choice) is not str or choice not in states:
             return "denied"
         try:
-            current = _timestamp(now)
+            _timestamp(now)
         except ValueError:
             return "denied"
         try:
@@ -188,9 +196,9 @@ class PersistentBindingLedger:
             if row is None or row[1] != target or row[3] != "pending":
                 self._db.execute("ROLLBACK")
                 return "denied"
-            if current >= row[2]:
+            if now >= _datetime(row[2]):
                 self._db.execute(
-                    "UPDATE pair_bindings SET state = 'expired' WHERE pair_ref = ?",
+                    "UPDATE pair_bindings SET state = 'expired', credential_digest=NULL WHERE pair_ref = ?",
                     (str(pair_ref),),
                 )
                 self._db.execute("COMMIT")
@@ -206,10 +214,10 @@ class PersistentBindingLedger:
             raise
 
     def bind(self, pair_ref: UUID, credential: str, *, now: datetime) -> str:
-        if not self._valid_credential(credential):
+        if not self._valid_ref(pair_ref) or not self._valid_credential(credential):
             return "denied"
         try:
-            current = _timestamp(now)
+            _timestamp(now)
         except ValueError:
             return "denied"
         try:
@@ -221,8 +229,13 @@ class PersistentBindingLedger:
                 """,
                 (str(pair_ref),),
             ).fetchone()
+            if row and row[1] == "confirmed" and now >= _datetime(row[0]):
+                self._db.execute("UPDATE pair_bindings SET state='expired', credential_digest=NULL "
+                                 "WHERE pair_ref=?", (str(pair_ref),))
+                self._db.execute("COMMIT")
+                return "denied"
             if (row is None or row[1] != "confirmed" or row[2] is None
-                    or current >= row[0] or not secrets.compare_digest(
+                    or not secrets.compare_digest(
                         row[2], self._digest(credential))):
                 self._db.execute("ROLLBACK")
                 return "denied"
@@ -268,6 +281,7 @@ class PersistentBindingLedger:
     def freeze(self) -> str:
         try:
             self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute("INSERT OR IGNORE INTO pairing_freeze VALUES (1)")
             self._db.execute(
                 """
                 UPDATE pair_bindings

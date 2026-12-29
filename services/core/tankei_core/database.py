@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import psycopg
 from psycopg import sql
 
-from . import budget_schema, permission_schema, recovery_schema
+from . import budget_schema, device_schema, permission_schema, recovery_schema
 from .config import APP, DATABASE, HOST, MIGRATOR, Config
 
 
@@ -83,7 +83,7 @@ MIGRATIONS = (
         ("tasks_source_request_id_key", "events_task_id_seq_key"),
     ),
     *(Migration(schema.UP, schema.DOWN, schema.TABLES, schema.INDEXES)
-      for schema in (recovery_schema, permission_schema, budget_schema)),
+      for schema in (recovery_schema, permission_schema, budget_schema, device_schema)),
 )
 
 
@@ -177,7 +177,8 @@ def _ready(conn):
                      ('tankei.task_budgets'), ('tankei.budget_calls')) AS tables(relation)
     """).fetchone()[0]
     status = conn.execute("SELECT revision FROM tankei.core_status").fetchall()
-    if writable or not available or status != [(revision,)]:
+    device_ready = conn.execute(device_schema.CHECK_ACCESS).fetchone()[0]
+    if writable or not available or not device_ready or status != [(revision,)]:
         raise DatabaseError
     return revision
 

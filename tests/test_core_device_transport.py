@@ -53,9 +53,9 @@ class DeviceTransportTest(unittest.TestCase):
             can_report=safety.can_report,
             now=lambda: self.now,
         )
+        self.identity, self.reports = identity, reports
         return ledger, safety, binding_ref, DeviceTransport(
-            identity=identity, reports=reports,
-            is_bound=lambda ref: ledger.lookup_binding(ref, now=self.now) is not None,
+            identity_for=lambda ref: identity if ref == binding_ref else None, reports=reports,
         )
 
     def _connect(self, binding_ref, generation=1):
@@ -141,6 +141,62 @@ class DeviceTransportTest(unittest.TestCase):
             decode_frame(b"[]" )
         with self.assertRaises(FrameError):
             decode_frame(b"x" * 8193)
+
+    def test_strict_frame_kind_counters_and_utc_are_checked_before_advancing(self):
+        ledger, safety, ref, transport = self._transport()
+        with ledger, safety:
+            self.assertEqual(transport.connect(self._connect(ref)).state, "connected")
+            base = {"kind": "report", "device_id": self.device_id, "generation": 1, "seq": 1,
+                    "metrics": {"battery": {"value": 0, "sampled_at": self.now.isoformat()}}}
+            for extra in ({"kind": "other"}, {"kind": None}, {"generation": True},
+                          {"generation": 1.0}, {"seq": 2**53},
+                          {"metrics": {"battery": {"value": 1, "sampled_at": "2026-12-26 10:00:00Z"}}}):
+                with self.subTest(fields=list(extra)):
+                    self.assertEqual(transport.receive(json.dumps(base | extra).encode()).state, "invalid")
+                    self.assertEqual(transport.snapshot().seq, 0)
+            self.assertEqual(transport.receive(json.dumps(base).encode()).state, "accepted")
+
+    def test_unusable_json_is_a_frame_error(self):
+        for malformed in ('{"a":0}'.encode('utf-16'), b'{"a":NaN}',
+                          b'{"v":' + b'[' * 1500 + b'0' + b']' * 1500 + b'}',
+                          memoryview(bytearray(8200)).cast("I")):
+            with self.assertRaises(FrameError):
+                decode_frame(malformed)
+
+    def test_stream_loses_authority_on_credential_revocation(self):
+        ledger, safety, ref, transport = self._transport()
+        with ledger, safety:
+            self.assertEqual(transport.connect(self._connect(ref)).state, "connected")
+            self.identity.revoke(self.device_id)
+            self.assertIsNone(transport.snapshot())
+            heartbeat = {"kind": "heartbeat", "device_id": self.device_id, "generation": 1, "seq": 1}
+            self.assertEqual(transport.receive(json.dumps(heartbeat).encode()).state, "denied")
+
+    def test_reconnect_uses_fresh_generation_without_rotating_device_secret(self):
+        ledger, safety, ref, transport = self._transport()
+        with ledger, safety:
+            self.assertEqual(transport.connect(self._connect(ref)).state, "connected")
+            newer = DeviceTransport(identity_for=lambda r: self.identity if r == ref else None,
+                                    reports=self.reports)
+            self.assertEqual(newer.connect(self._connect(ref, generation=2)).state, "reconnected")
+            self.assertIsNone(transport.snapshot())
+            transport.close()
+            self.assertEqual(newer.snapshot().link, "connecting")
+            newer.close()
+            self.assertEqual(self.reports.snapshot(ref).link, "disconnected")
+
+    def test_second_stream_cannot_take_ownership_of_same_generation(self):
+        ledger, safety, ref, transport = self._transport()
+        with ledger, safety:
+            self.assertEqual(transport.connect(self._connect(ref)).state, "connected")
+            other = DeviceTransport(identity_for=lambda r: self.identity if r == ref else None,
+                                    reports=self.reports)
+            nonce = "nonce-transport-0003"
+            frame = json.loads(self._connect(ref)) | {"nonce": nonce, "signature": self._signature(nonce)}
+            self.assertEqual(other.connect(json.dumps(frame).encode()).state, "duplicate")
+            self.assertFalse(other.connected)
+            other.close()
+            self.assertEqual(transport.snapshot().link, "connecting")
 
 
 if __name__ == "__main__":

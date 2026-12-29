@@ -1,0 +1,25 @@
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/tk_accent_hover">
+    <item>
+        <selector>
+            <item android:state_enabled="false">
+                <shape>
+                    <solid android:color="@color/tk_bar" />
+                    <corners android:radius="@dimen/tk_radius_sm" />
+                </shape>
+            </item>
+            <item android:state_focused="true">
+                <shape>
+                    <solid android:color="@color/tk_accent" />
+                    <stroke android:width="2dp" android:color="@color/tk_ink" />
+                    <corners android:radius="@dimen/tk_radius_sm" />
+                </shape>
+            </item>
+            <item>
+                <shape>
+                    <solid android:color="@color/tk_accent" />
+                    <corners android:radius="@dimen/tk_radius_sm" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

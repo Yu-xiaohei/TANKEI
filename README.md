@@ -4,7 +4,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 英文项目名统一写作 **TANKEI**。只有在无法使用大写或平台规范不宜使用大写时，才写作 `tankei`。详见[项目命名与文字标识](assets/brand/README.md#项目命名与文字标识)。
 
-**当前：A-09 虚构任务已由本人验收通过，A-10 的[一次委托自动回报](docs/quality/a-10-muse.md#双聊核对)已在真实 Muse 上通过。** B 按原指令安排一次定时取件，无需追问；A 在手机和电脑重复取件，三次结果一致。两项样例各执行一次，临时入口已撤回。`INT-08` 还缺真实断线重连和 Muse 云端环境更换证据，A-10 尚未验收。
+**当前：A-11 正在开发。** A-09 仅虚构任务验收通过，A-10 的[一次委托自动回报](docs/quality/a-10-muse.md#双聊核对)已在真实 Muse 上通过。本人已批准 A-10 开发阶段通过；`INT-08` 的真实断线重连和云端环境更换保留为长期验收。
 
 12 月 26 日 [Muse 自定义连接器 INT-36](docs/quality/a-09-custom.md#int-36-联测)首次验证经批准，此后两笔提交均未再弹卡。A 手动查回，B 另行安排一次性定时查询后自动回原聊，两笔结果均匹配。上轮观察不证明跨日免审批或一句话委托后自动安排回报。
 
@@ -20,7 +20,8 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 | 对照四份清单 | [开发任务](docs/work/development.md) · [开发自测](docs/work/self.md) · [集成测试](docs/work/integration.md) · [产品验收](docs/work/acceptance.md) · [判定规则](docs/quality/README.md) |
 | 了解首版范围和实际交付 | [阶段与风险](docs/development/scope.md) · [版本日志](docs/版本日志.md) |
 | 第一次运行 | [快速开始](docs/development/quickstart.md) · [工程自检记录](docs/quality/preparation.md) |
-| 复现 A-03 至 A-10 本地验证 | [本地测试手册](services/core/README.md) · [验证记录](docs/README.md) · [人工合测](docs/quality/README.md#人工合测) |
+| 复现 A-03 至 A-11 本地验证 | [本地测试手册](services/core/README.md) · [验证记录](docs/README.md) · [人工合测](docs/quality/README.md#人工合测) |
+| 查看 A-11 隔离开发结果 | [离线配对演练](apps/web/alpha/pairing.html) · [被控端急停](apps/controlled/README.md) · [复测记录](docs/quality/a-11-pairing.md) |
 | 体验 A-02 离线设备状态 | [Web 体验页](apps/web/alpha/status.html) · [主控构建](apps/controller/README.md) · [功能说明](docs/features/device-status/README.md) · [两端自测](docs/quality/a-02-status.md) |
 | 查看 A-01 设计基线 | [Web 验收页](apps/web/alpha/baseline.html) · [设计基线](docs/design/README.md) · [两端实测](docs/quality/a-01-theme.md) |
 | 查看 A-01 样式参考 | [APP 与 Web 预览（未定稿）](apps/web/alpha/theme.html) · [调整记录](docs/features/theme/README.md) |

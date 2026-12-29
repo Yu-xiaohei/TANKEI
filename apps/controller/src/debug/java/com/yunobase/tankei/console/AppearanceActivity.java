@@ -26,14 +26,23 @@ import java.util.Map;
 
 public final class AppearanceActivity extends Activity {
     static final String NIGHT = "night";
+    static final String PAIRING = "pairing";
     private static final String HOST = "appassets.androidplatform.net";
     private static final String PAGE = "/apps/web/alpha/theme.html";
-    private static final Map<String, String> FILES = Map.of(
-            PAGE, "text/html",
-            "/apps/web/alpha/preview.css", "text/css",
-            "/apps/web/alpha/preview.js", "text/javascript",
-            "/apps/web/theme.css", "text/css",
-            "/assets/brand/03-web/tankei-web-auto-theme.svg", "image/svg+xml");
+    private static final String PAIRING_PAGE = "/apps/web/alpha/pairing.html";
+    private static final Map<String, String> FILES = Map.ofEntries(
+            Map.entry(PAGE, "text/html"),
+            Map.entry(PAIRING_PAGE, "text/html"),
+            Map.entry("/apps/web/alpha/preview.css", "text/css"),
+            Map.entry("/apps/web/alpha/preview.js", "text/javascript"),
+            Map.entry("/apps/web/alpha/pairing.css", "text/css"),
+            Map.entry("/apps/web/alpha/pairing.js", "text/javascript"),
+            Map.entry("/apps/web/device-summary.js", "text/javascript"),
+            Map.entry("/apps/web/theme.css", "text/css"),
+            Map.entry("/packages/design/components.css", "text/css"),
+            Map.entry("/assets/brand/05-node/tankei-node-light-512.png", "image/png"),
+            Map.entry("/assets/brand/05-node/tankei-node-dark-512.png", "image/png"),
+            Map.entry("/assets/brand/03-web/tankei-web-auto-theme.svg", "image/svg+xml"));
     private WebView browser;
 
     @Override
@@ -52,6 +61,7 @@ public final class AppearanceActivity extends Activity {
             return;
         }
         browser = new WebView(this);
+        browser.setId(R.id.preview_browser);
         browser.setVisibility(View.INVISIBLE);
         frame.addView(browser);
         ProgressBar loading = new ProgressBar(this);
@@ -99,7 +109,7 @@ public final class AppearanceActivity extends Activity {
                 if ("https".equals(uri.getScheme()) && HOST.equals(uri.getAuthority())
                         && path != null && FILES.containsKey(path)) {
                     try {
-                        return new WebResourceResponse(FILES.get(path), "UTF-8",
+                        return new WebResourceResponse(FILES.get(path), path.endsWith(".png") ? null : "UTF-8",
                                 getAssets().open(path.substring(1)));
                     } catch (IOException ignored) {
                         // Never fall through to the network for a missing asset.
@@ -123,7 +133,8 @@ public final class AppearanceActivity extends Activity {
             case Configuration.UI_MODE_NIGHT_NO -> "light";
             default -> "system";
         };
-        browser.loadUrl("https://" + HOST + PAGE + "?mode=app&handset=1&theme=" + theme);
+        String page = getIntent().getBooleanExtra(PAIRING, false) ? PAIRING_PAGE : PAGE;
+        browser.loadUrl("https://" + HOST + page + "?mode=app&handset=1&theme=" + theme);
     }
 
     private void showError(FrameLayout frame) {

@@ -45,6 +45,7 @@ class DeviceIdentityRegistry:
         self._now = now
         self._lock = Lock()
         self._records: dict[str, _Record] = {}
+        self._issued: set[str] = set()
         self._frozen = False
 
     @staticmethod
@@ -92,13 +93,24 @@ class DeviceIdentityRegistry:
             current = self._records.get(device_id)
             if current is not None and version <= current.version:
                 return "duplicate" if version == current.version else "stale"
+            if fingerprint in self._issued:
+                return "denied"
+            self._issued.add(fingerprint)
             self._records[device_id] = _Record(
                 version, key_digest, expires_at, fingerprint, nonces=set()
             )
             return "registered"
 
     def authenticate(self, device_id: str, version: int, nonce: str, signature: str) -> DeviceIdentity | str:
-        if (not self._valid_device(device_id) or not self._valid_version(version)
+        return self._verify(device_id, version, nonce, signature, match_version=True)
+
+    def authenticate_stream(self, device_id: str, generation: int, nonce: str,
+                            signature: str) -> DeviceIdentity | str:
+        """A reconnect signs its connection counter with the current identity, not a new key."""
+        return self._verify(device_id, generation, nonce, signature, match_version=False)
+
+    def _verify(self, device_id, counter, nonce, signature, *, match_version):
+        if (not self._valid_device(device_id) or not self._valid_version(counter)
                 or not self._valid_nonce(nonce)
                 or type(signature) is not str or _SIGNATURE.fullmatch(signature) is None):
             return "denied"
@@ -108,22 +120,30 @@ class DeviceIdentityRegistry:
             record = self._records.get(device_id)
             if record is None or record.revoked:
                 return "denied"
-            if version != record.version:
-                return "stale" if version < record.version else "denied"
+            if match_version and counter != record.version:
+                return "stale" if counter < record.version else "denied"
             now = self._time_value(self._now)
             if now is None:
                 return "unavailable"
             if now >= record.expires_at:
                 return "expired"
             expected = hmac.new(
-                record.key_digest, self.canonical(device_id, version, nonce), hashlib.sha256
+                record.key_digest, self.canonical(device_id, counter, nonce), hashlib.sha256
             ).hexdigest()
             if not hmac.compare_digest(expected, signature):
                 return "denied"
             if nonce in (record.nonces or set()):
                 return "replay"
             record.nonces.add(nonce)
-            return DeviceIdentity(device_id, version, record.fingerprint)
+            return DeviceIdentity(device_id, record.version, record.fingerprint)
+
+    def active(self, proof: DeviceIdentity) -> bool:
+        with self._lock:
+            record = self._records.get(proof.device_id)
+            now = self._time_value(self._now)
+            return (not self._frozen and record is not None and not record.revoked
+                    and record.version == proof.version and record.fingerprint == proof.fingerprint
+                    and now is not None and now < record.expires_at)
 
     def fingerprint(self, device_id: str, version: int | None = None) -> str | None:
         with self._lock:

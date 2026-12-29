@@ -1,5 +1,7 @@
 # TANKEI Web · 独立 Alpha
 
+**A-11 设备配对。** 打开[本地配对演练](alpha/pairing.html)。仅使用虚构设备和模拟指纹；确认、设备完成绑定、收到心跳分别显示。上报中断保留旧采样，暂停请求阻断上报但不代替回执，撤销后清空读数。主控 Alpha 共用这份离线页面，不接入 Core。根目录运行 `node tests/test_pairing_web.cjs`，布局截图仅保存在 `output/playwright/test_a11/`。
+
 **A-09 双聊计时。** 本地打开[双聊计时页](alpha/a09.html)，按[计时对照单](../../docs/quality/a-09-conversations.md#双聊计时)标记原测试旁聊的发送和结果可见时间。没有聊天接入或联网功能；只在获准窗口内由本人向 Muse 发送。报告只含相对时间。浏览器回归：`node tests/test_muse_clock_web.cjs`。
 
 **H-01。** 本地打开[权限与预算](alpha/h01.html)，按[合测对照单](../../docs/quality/h-01.md)核对两项独立结果。无需启动服务；[记录](alpha/h01-data.js)来自隔离库，须按对照单重新生成，不手改。根目录运行 `node tests/test_h01_web.cjs`，截图在 `output/playwright/test_h01/`。

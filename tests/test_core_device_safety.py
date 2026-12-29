@@ -74,8 +74,19 @@ class DeviceSafetyTest(unittest.TestCase):
             latch.arm(self.binding)
             self.assertEqual(latch.freeze(now=self.now), "frozen")
             self.assertEqual(latch.status(self.binding).state, "frozen")
+            self.assertIsNone(latch.status(self.binding).acknowledged_at)
             self.assertFalse(latch.can_report(self.binding))
             self.assertEqual(latch.arm(self.binding), "denied")
+        with PersistentStopLatch(self.path) as reopened:
+            self.assertEqual(reopened.arm(UUID(int=52)), "denied")
+
+    def test_acknowledgement_cannot_precede_request(self):
+        with PersistentStopLatch(self.path) as latch:
+            latch.arm(self.binding)
+            latch.request_stop(self.binding, now=self.now)
+            before = self.now - timedelta(microseconds=1)
+            self.assertEqual(latch.acknowledge_stop(self.binding, now=before), "denied")
+            self.assertIsNone(latch.status(self.binding).acknowledged_at)
 
 
 if __name__ == "__main__":

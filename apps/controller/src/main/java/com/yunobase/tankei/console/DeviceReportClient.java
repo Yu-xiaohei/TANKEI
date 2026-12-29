@@ -2,6 +2,8 @@ package com.yunobase.tankei.console;
 
 import android.util.Base64;
 
+import com.yunobase.tankei.wire.ReportValue;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -78,7 +80,7 @@ public final class DeviceReportClient {
                 }
                 Reading reading = entry.getValue();
                 JSONObject sample = new JSONObject();
-                sample.put("value", reading.value);
+                sample.put("value", ReportValue.encode(entry.getKey(), reading.value));
                 sample.put("sampled_at", DateTimeFormatter.ISO_INSTANT.format(
                         Instant.ofEpochMilli(reading.sampledAtMs)));
                 values.put(entry.getKey(), sample);

@@ -1,89 +1,178 @@
 (() => {
   const root = document.documentElement;
-  const stateButtons = [...document.querySelectorAll('[data-state]')];
-  const stateBadge = document.querySelector('#state-badge');
-  const linkState = document.querySelector('#link-state');
-  const subtitle = document.querySelector('#device-subtitle');
-  const connection = document.querySelector('#connection');
-  const connectionNote = document.querySelector('#connection-note');
-  const reported = document.querySelector('#reported');
-  const reportedNote = document.querySelector('#reported-note');
-  const notice = document.querySelector('#notice');
-  const confirm = document.querySelector('#confirm');
-  const revoke = document.querySelector('#revoke');
-  const timeline = document.querySelector('#timeline');
-
+  const $ = id => document.getElementById(id);
+  const actionIds = ['confirm', 'reject', 'cancel', 'stop', 'revoke'];
   const states = {
-    pending: {
-      label: '待确认', link: '未连接', subtitle: 'Android · 待本人核对',
-      connection: '待配对', connectionNote: '没有设备身份', reported: '未获取',
-      reportedNote: '等待有效设备连接', notice: '确认后才会建立独立设备身份，申请不会授予执行权限。',
-      confirm: true, revoke: true, events: [['申请已登记', '等待本人在可信主控端核对目标']]
-    },
-    confirmed: {
-      label: '已绑定', link: '已绑定', subtitle: 'Android · 只读状态已获准',
-      connection: '在线', connectionNote: '当前代次有效', reported: '刚刚',
-      reportedNote: '电量 60% · 采样时间有效', notice: '设备身份已建立，当前页面仍只展示获准的只读摘要。',
-      confirm: false, revoke: true, events: [['本人已确认', '建立独立设备身份'], ['首次上报', '只读摘要已更新']]
-    },
-    frozen: {
-      label: '已冻结', link: '已暂停', subtitle: 'Android · 保护状态已冻结',
-      connection: '暂停', connectionNote: '重连不会自动解除', reported: '保留旧值',
-      reportedNote: '最后采样 2 分钟前 · 不代表在线', notice: '冻结后停止新动作，必须由本人恢复；旧状态不自动变成实时。',
-      confirm: false, revoke: false, events: [['保护已冻结', '新申请与重连均保持暂停']]
-    },
-    expired: {
-      label: '已过期', link: '不可用', subtitle: 'Android · 申请已过期',
-      connection: '未绑定', connectionNote: '需要重新发起申请', reported: '未获取',
-      reportedNote: '过期申请不会恢复', notice: '申请超过截止时间后不能再确认，需重新发起一次性申请。',
-      confirm: false, revoke: false, events: [['申请已过期', '原编号不可复用']]
-    },
-    revoked: {
-      label: '已撤销', link: '已撤销', subtitle: 'Android · 身份已失效',
-      connection: '已断开', connectionNote: '旧身份不能重连', reported: '未获取',
-      reportedNote: '撤销后清空可见摘要', notice: '撤销会使旧连接和后续认证失效，不恢复原绑定。',
-      confirm: false, revoke: false, events: [['绑定已撤销', '旧身份与旧会话均不可恢复']]
-    }
+    issued: ['等待申请', '等待设备申请', '本次邀请只能使用一次。', ['cancel']],
+    pending: ['待确认', '核对配对申请', '请与 N8P 上的指纹比对。若不一致，请拒绝申请。', ['confirm', 'reject']],
+    confirmed: ['已确认', '等待设备完成绑定', '本人已确认，尚未建立设备身份。', ['cancel']],
+    bound: ['已绑定', '等待设备连接', '已建立设备身份，尚未收到连接。', ['stop', 'revoke']],
+    connecting: ['已绑定', '等待首次心跳', '已建立连接，尚未收到有效上报。', ['stop', 'revoke']],
+    online: ['已绑定', '配对完成', 'N8P 正在上报电量和供电状态。', ['stop', 'revoke']],
+    stale: ['已绑定', '心跳已过期', '没有收到新的心跳，保留上次采样。', ['stop', 'revoke']],
+    disconnected: ['已绑定', '设备连接中断', '断开前的读数不能代表当前状态。', ['stop', 'revoke']],
+    stop_requested: ['暂停未确认', '等待设备回执', 'Core 已阻断上报，尚未收到 N8P 的停止回执。', ['revoke']],
+    stopped: ['已暂停', '设备已确认暂停', '已收到 N8P 的停止回执。重新连接不会解除暂停。', ['revoke']],
+    revoked: ['已撤销', '绑定已撤销', '设备身份已失效，重新连接需要再次配对。', []],
+    frozen: ['已冻结', '配对已冻结', '新申请和已有连接均已停用。', []],
+    rejected: ['已拒绝', '配对申请已拒绝', '设备未绑定。', []],
+    cancelled: ['已取消', '配对申请已取消', '本次邀请已失效。', []],
+    expired: ['已过期', '配对申请已过期', '超过截止时间，请重新发起配对。', []]
   };
+  const next = {
+    issued: ['pending', '模拟设备申请'],
+    confirmed: ['bound', '模拟设备绑定'],
+    bound: ['connecting', '模拟连接'],
+    connecting: ['online', '模拟首次上报'],
+    online: ['disconnected', '模拟断线'],
+    stale: ['connecting', '模拟重连'],
+    disconnected: ['connecting', '模拟重连'],
+    stop_requested: ['stopped', '模拟设备回执']
+  };
+  const logs = {
+    issued: ['17:00:00', '已生成一次性邀请'],
+    pending: ['17:00:12', '收到 N8P 的配对申请'],
+    confirmed: ['17:00:24', '本人已核对指纹'],
+    bound: ['17:00:28', '设备身份已建立'],
+    connecting: ['17:00:30', '设备连接已建立'],
+    online: ['17:00:32', '收到心跳和读数'],
+    stale: ['17:01:33', '未按时收到心跳'],
+    disconnected: ['17:00:54', '连接已中断'],
+    stop_requested: ['17:01:40', '已请求暂停，等待回执'],
+    stopped: ['17:01:43', '收到设备停止回执'],
+    revoked: ['17:01:52', '设备身份已撤销'],
+    frozen: ['17:01:54', '已冻结设备访问'],
+    rejected: ['17:00:24', '本人已拒绝申请'],
+    cancelled: ['17:00:27', '已取消配对申请'],
+    expired: ['17:05:00', '申请超过截止时间']
+  };
+  const steps = ['issued', 'pending', 'confirmed', 'bound', 'connecting', 'online'];
+  const labels = { bound: '绑定完成', connecting: '等待心跳', online: '在线',
+    stale: '心跳过期', disconnected: '连接中断' };
+  const selector = $('scenario');
+  let current;
+  let events;
+  let generation;
+  let lastSample;
+  let previous;
+  const stamp = time => `2026-12-29T${time}+08:00`;
+  const formatTime = date => date.toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+  const utc = time => new Date(stamp(time)).toISOString();
 
-  function renderEvent([title, detail]) {
-    const item = document.createElement('div');
-    item.className = 'event';
-    const body = document.createElement('div');
-    const heading = document.createElement('strong');
-    heading.textContent = title;
-    const copy = document.createElement('p');
-    copy.textContent = detail;
-    body.append(heading, copy);
-    item.append(body);
-    return item;
+  // Synthetic Core projections only. Use the same counters and UTC rules as the status view.
+  function snapshot(state) {
+    if (!['connecting', 'online', 'stale', 'disconnected'].includes(state)) {
+      previous = lastSample = null;
+      return null;
+    }
+    const waiting = state === 'connecting';
+    const now = utc(events.at(-1)[0]);
+    if (waiting) generation++;
+    if (state === 'online') lastSample = now;
+    const metric = value => ({ value, sampled_at: lastSample });
+    previous = mapDeviceSnapshot({
+      device_id: 'device-sample', generation, seq: waiting ? 0 : 2, link: state,
+      received_at: waiting ? null : lastSample,
+      metrics: lastSample ? { battery: metric(64), charging: metric(false) } : {}
+    }, { now, staleAfterMs: 60_000, previous });
+    return previous;
   }
 
-  function render(key) {
-    const view = states[key];
-    stateButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.state === key)));
-    stateBadge.textContent = view.label;
-    linkState.textContent = view.link;
-    subtitle.textContent = view.subtitle;
-    connection.textContent = view.connection;
-    connectionNote.textContent = view.connectionNote;
-    reported.textContent = view.reported;
-    reportedNote.textContent = view.reportedNote;
-    notice.textContent = view.notice;
-    confirm.disabled = !view.confirm;
-    revoke.disabled = !view.revoke;
-    timeline.replaceChildren(...view.events.map(renderEvent));
+  function renderStatus(state) {
+    const view = snapshot(state);
+    const blocked = ['stop_requested', 'stopped', 'frozen'].includes(state);
+    const link = view?.link ?? (blocked ? '上报已阻断' : steps.includes(state) ? '未连接' : '不可用');
+    $('link-state').textContent = link;
+    $('link-state').dataset.state = view?.linkState ?? 'offline';
+    $('reported').textContent = view?.reported ? formatTime(new Date(view.reported)) : '未获取';
+    for (const name of ['battery', 'charging']) {
+      const metric = view?.metrics.find(item => item.label === name);
+      let value = '未获取';
+      if (metric?.value) {
+        const text = name === 'battery' ? `${metric.value}%` : metric.value === 'true' ? '充电中' : '电池供电';
+        value = metric.stale ? `上次 · ${text}` : text;
+      }
+      $(name).textContent = value;
+    }
   }
 
-  stateButtons.forEach(button => button.addEventListener('click', () => render(button.dataset.state)));
-  confirm.addEventListener('click', () => render('confirmed'));
-  revoke.addEventListener('click', () => render('revoked'));
-  document.querySelector('.modes').addEventListener('change', event => {
-    if (event.target.value === 'system') delete root.dataset.theme;
-    else root.dataset.theme = event.target.value;
+  function render(state, { reset = false, focus = false } = {}) {
+    const [badge, title, notice, actions] = states[state];
+    if (reset) {
+      previous = null;
+      generation = state === 'connecting' ? 0 : 1;
+      lastSample = ['disconnected', 'stale'].includes(state) ? utc(logs.online[0]) : null;
+      const last = steps.indexOf(state);
+      events = last >= 0 ? steps.slice(0, last + 1).map(key => logs[key]) : [logs[state]];
+      if (['disconnected', 'stale'].includes(state)) events.unshift(logs.online);
+    } else {
+      const [time, message] = logs[state];
+      const seconds = Math.max(Date.parse(stamp(time)), Date.parse(stamp(events.at(-1)[0])) + 2000);
+      events = [...events.slice(-2), [formatTime(new Date(seconds)), message]];
+    }
+    current = state;
+    selector.value = state;
+    $('state-badge').textContent = badge;
+    $('state-badge').dataset.state = state;
+    $('action-title').textContent = title;
+    $('notice').textContent = notice;
+    $('deadline').hidden = !['issued', 'pending', 'confirmed'].includes(state);
+    $('verification').hidden = state !== 'pending';
+    $('fingerprint').textContent = state === 'pending' ? 'DEMO  8F42  3A17  N8P0' : '';
+    $('matched').checked = false;
+    $('confirm').disabled = true;
+    for (const id of actionIds) $(id).hidden = !actions.includes(id);
+    $('advance').hidden = !next[state];
+    $('advance').firstElementChild.textContent = next[state]?.[1] ?? '';
+    renderStatus(state);
+    $('timeline').replaceChildren(...events.slice(-3).reverse().map(([time, message]) => {
+      const li = document.createElement('li');
+      const mark = document.createElement('time');
+      mark.textContent = time;
+      li.append(mark, message);
+      return li;
+    }));
+    if (focus) $('action-title').focus({ preventScroll: true });
+  }
+
+  for (const [key, [label]] of Object.entries(states)) selector.add(new Option(labels[key] ?? label, key));
+  selector.addEventListener('change', () => render(selector.value, { reset: true }));
+  $('matched').addEventListener('change', () => {
+    $('confirm').disabled = current !== 'pending' || !$('matched').checked;
   });
-  document.querySelector('#scale').addEventListener('change', event => {
+  const destinations = { confirm: 'confirmed', reject: 'rejected', cancel: 'cancelled', stop: 'stop_requested' };
+  for (const id of actionIds) {
+    $(id).addEventListener('click', () => {
+      if (!states[current][3].includes(id) || (id === 'confirm' && !$('matched').checked)) return;
+      if (id === 'revoke') $('revoke-dialog').showModal();
+      else render(destinations[id], { focus: true });
+    });
+  }
+  $('advance').addEventListener('click', () => {
+    if (next[current]) render(next[current][0], { focus: true });
+  });
+  $('keep').addEventListener('click', () => $('revoke-dialog').close());
+  $('accept-revoke').addEventListener('click', () => {
+    if (!$('revoke-dialog').open || !states[current][3].includes('revoke')) return;
+    $('revoke-dialog').close();
+    render('revoked', { focus: true });
+  });
+  const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+  function theme(mode) {
+    if (mode === 'system') delete root.dataset.theme;
+    else root.dataset.theme = mode;
+    const dark = mode === 'dark' || (mode === 'system' && scheme.matches);
+    document.title = `设备配对 · TANKEI Alpha · ${dark ? '深色' : '浅色'}`;
+  }
+  const modes = document.querySelector('.modes');
+  const requested = new URLSearchParams(location.search).get('theme');
+  if (['light', 'dark'].includes(requested)) modes.elements.theme.value = requested;
+  theme(modes.elements.theme.value);
+  modes.addEventListener('change', event => theme(event.target.value));
+  scheme.addEventListener('change', () => theme(modes.elements.theme.value));
+  $('scale').addEventListener('change', event => {
     root.style.fontSize = `${event.target.value}%`;
   });
-  render('pending');
+  render('pending', { reset: true });
+  window.__ready = true;
 })();

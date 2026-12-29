@@ -10,3 +10,6 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = ["websockets==17.4"]

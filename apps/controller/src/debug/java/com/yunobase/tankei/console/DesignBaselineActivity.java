@@ -139,6 +139,17 @@ public final class DesignBaselineActivity extends Activity {
             }
         });
         content.addView(group);
+        Button pairing = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        pairing.setId(R.id.pairing);
+        pairing.setText(R.string.pairing);
+        Typography.BODY.applyTo(pairing);
+        pairing.setMinHeight(px(R.dimen.tk_touch));
+        pairing.setPadding(large, small, large, small);
+        pairing.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        pairing.setTextColor(getColor(R.color.tk_action_text));
+        pairing.setOnClickListener(v -> startActivity(new Intent(this, AppearanceActivity.class)
+                .putExtra(AppearanceActivity.NIGHT, mode).putExtra(AppearanceActivity.PAIRING, true)));
+        content.addView(pairing, MATCH_PARENT, WRAP_CONTENT);
     }
 
     private void heading(int label, Typography style) {

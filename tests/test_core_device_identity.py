@@ -95,6 +95,12 @@ class DeviceIdentityTest(unittest.TestCase):
             "denied",
         )
 
+    def test_a_new_version_cannot_reactivate_a_retired_secret(self):
+        self.assertEqual(self.register(), "registered")
+        self.assertEqual(self.register(2), "denied")
+        self.assertEqual(self.register(2, "C" * 43), "registered")
+        self.assertEqual(self.register(3), "denied")
+
     def test_invalid_registration_and_clock_failure_do_not_create_identity(self):
         for device, secret, version, expires in (
             ("n8p", self.secret, 1, self.deadline),

@@ -88,6 +88,15 @@ class DeviceGatewayTest(unittest.TestCase):
         json.dumps(socket.sent)
         self.assertEqual(socket.closed, 4403)
 
+    def test_duplicate_generation_is_not_a_second_authorized_socket(self):
+        from tankei_core.device_transport import TransportReply
+
+        socket = SocketDouble([b"connect", b"unread"])
+        transport = TransportDouble([TransportReply("duplicate"), TransportReply("denied")])
+        asyncio.run(DeviceGateway(lambda: transport).serve(socket))
+        self.assertEqual(socket.frames, [b"unread"])
+        self.assertEqual(socket.closed, 4403)
+
 
 if __name__ == "__main__":
     unittest.main()

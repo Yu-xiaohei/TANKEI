@@ -1,6 +1,6 @@
 # TANKEI Core · 本地测试工程
 
-`A-03` 至 `A-10` · 2026-12-26 · 核心服务、权限治理、任务执行、连接适配 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环 HTTP、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `011`，[分项版本](tankei_core/__init__.py)分别登记。
+`A-03` 至 `A-11` · 2026-12-29 · 核心服务、权限治理、任务执行、连接适配、被控端 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `011`，[分项版本](tankei_core/__init__.py)分别登记。
 
 ## 复现
 
@@ -75,6 +75,7 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 | [4 · 恢复](tankei_core/recovery_schema.py) | 任务版本、状态、目标和待核对标志，变更请求、结果事件、逐条回执。单实例启动先把中断的运行中任务标为未知，不重放 | [A-05](../../docs/quality/a-05-recovery.md) |
 | [5 · 权限](tankei_core/permission_schema.py) | 独立本人配对、一次确认及脱敏审计。撤销或冻结使未消费确认失效，恢复连接不能复活许可 | [A-06](../../docs/quality/a-06-permissions.md) |
 | [6 · 预算](tankei_core/budget_schema.py) | 月额、任务额及调用账本。未知费用继续占用，迟到回执按原调用号核对；使用整数微元 | [A-07](../../docs/quality/a-07-budget.md) |
+| [7 · 设备配对](tankei_core/device_schema.py) | 设备所有者、独立会话、单次邀请、设备指纹、绑定与最新连接代次。应用角色只可经限定函数办理，不能直接读写表 | [A-11](../../docs/quality/a-11-pairing.md) |
 
 数据库只供单个 Core 服务使用，不能让多个服务同时做启动恢复。权限和预算是内部模块，未串接真实执行。合测只离线读取[脱敏回放](../../docs/quality/h-01.md)，不需要启动进程。
 
@@ -106,4 +107,12 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 
 ## A-11 独立模块
 
-`010.9` 的 [LocalPairingRequests](tankei_core/device_pairing.py) 仍是单进程内的隔离申请与决定演练。`PersistentBindingLedger` 仅用本地 SQLite 演练事务边界和跨实例保留，`DeviceIdentityRegistry` 仅用依赖-free HMAC 演练持有证明，`PersistentStopLatch` 演练停机请求、未确认和终态，`DeviceTransport` 演练严格设备连接帧，`DeviceGateway` 演练异步 socket 边界，`create_device_app()` 演练单独的 WebSocket 应用工厂；这些模块都未接入生产服务端启动流程、PostgreSQL 或真实 WSS，也不是生产协议实现。`test_core_device_flow.py`、`test_core_device_transport.py`、`test_core_device_gateway.py` 和 `test_core_device_ws_app.py` 只证明绑定、身份、上报、停机、帧解析、网关收发与路由注册的状态转换相互对齐。当前环境缺少 `httpx2`，WebSocket 客户端联测未运行。Web 与 Android 的状态映射同样只接收本地快照。确认不签发执行许可，实例结束不代表设备已在线。见[分项复测](../../docs/quality/a-11-pairing.md)。
+`010.16` 的[独立工厂](tankei_core/device_lab_app.py)仅用于本机回环 TLS 测试，拒绝明文、查询串、跨站来源和 Cookie。默认 `serve` 不挂载配对路由、不开 WebSocket。`test_core_device_wss.py` 还需 PATH 上的 OpenSSL 3 CLI（本机 3.6.2）及开发依赖 `websockets==17.4`。测试创建临时证书，仅本次客户端信任，核验主机和证书，不修改系统信任，不接手机。
+
+```powershell
+uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test_core_device_*.py" -v
+```
+
+- [DeviceEnrollment](tankei_core/device_enrollment.py)：管理与设备凭据分离。一次性手输码与二维码载荷共用一份邀请，五分钟是实验值。`confirm` 不直接绑定；设备 `bind` 成功才有绑定，回执不明只能 `restore` 原申请。暂停即停报，回执另记，撤权不复活原绑定。
+- [DeviceLab](tankei_core/device_lab.py)：每个绑定独立验证持有证明，首次连接和重连均按数据库代次判定。摘要仅含设备、代次、序号、连接、接收时间、电量和供电状态；心跳不刷新采样。HMAC 验证材料及快照仅在进程内，实验缓存一小时；重启后须重新证明身份，不能沿用旧代次。
+- 结构 7 随隔离库迁移；回退至 6 只允许空库，非空时保留数据并停用实验入口。旧 SQLite 和内存实现仅作回归。测试会话由夹具签发，非真实本人登录；设备冻结不是全系统冻结。见[分项复测](../../docs/quality/a-11-pairing.md)。

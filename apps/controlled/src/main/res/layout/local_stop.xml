@@ -1,0 +1,85 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/node_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingVertical="@dimen/tk_space_xl">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:text="@string/app_name"
+                android:textColor="@color/tk_ink"
+                android:textSize="@dimen/tk_size_subhead"
+                android:textFontWeight="@integer/tk_weight_title"
+                android:drawableStart="@drawable/node_logo"
+                android:drawablePadding="@dimen/tk_space_sm" />
+
+            <TextView
+                android:id="@+id/stop_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/tk_space_xl"
+                android:accessibilityHeading="true"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="@color/tk_ink"
+                android:textSize="@dimen/tk_size_display"
+                android:textFontWeight="@integer/tk_weight_display" />
+
+            <TextView
+                android:id="@+id/stop_detail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/tk_space_sm"
+                android:layout_marginBottom="@dimen/tk_space_xl"
+                android:textColor="@color/tk_muted"
+                android:textSize="@dimen/tk_size_body"
+                android:lineHeight="@dimen/tk_line_body" />
+
+            <View style="@style/NodeLine" />
+            <LinearLayout style="@style/NodeRow">
+                <TextView style="@style/NodeLabel" android:text="@string/binding_label" />
+                <TextView style="@style/NodeValue" android:text="@string/binding_value" />
+            </LinearLayout>
+            <View style="@style/NodeLine" />
+            <LinearLayout style="@style/NodeRow">
+                <TextView style="@style/NodeLabel" android:text="@string/connection_label" />
+                <TextView style="@style/NodeValue" android:text="@string/connection_value" />
+            </LinearLayout>
+            <View style="@style/NodeLine" />
+            <LinearLayout style="@style/NodeRow">
+                <TextView style="@style/NodeLabel" android:text="@string/receipt_label" />
+                <TextView android:id="@+id/stop_receipt" style="@style/NodeValue" />
+            </LinearLayout>
+            <View style="@style/NodeLine" />
+        </LinearLayout>
+    </ScrollView>
+
+    <Button
+        android:id="@+id/stop_action"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/tk_space_sm"
+        android:layout_marginBottom="@dimen/tk_space_xl"
+        android:minHeight="56dp"
+        android:paddingVertical="@dimen/tk_space_lg"
+        android:background="@drawable/stop_button"
+        android:backgroundTint="@null"
+        android:elevation="0dp"
+        android:stateListAnimator="@null"
+        android:textColor="@color/stop_button_text"
+        android:textFontWeight="@integer/tk_weight_title"
+        android:textSize="@dimen/tk_size_subhead" />
+</LinearLayout>

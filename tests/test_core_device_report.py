@@ -97,3 +97,58 @@ class DeviceReportTest(unittest.TestCase):
         self.assertEqual(self.store.freeze(), "frozen")
         self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 1, 1), "denied")
         self.assertIsNone(self.store.snapshot(self.binding))
+
+    def test_late_sample_never_rolls_back_a_metric_or_advances_seq(self):
+        self.connect()
+        first = {"battery": {"value": 70, "sampled_at": self.now}}
+        self.assertEqual(self.store.report(self.binding, "device-n8p", 1, 1, first), "accepted")
+        self.now += timedelta(seconds=2)
+        late = {"battery": {"value": 90, "sampled_at": self.now - timedelta(seconds=3)}}
+        for gen in (1, 2):
+            if gen == 2:
+                self.connect(2)
+            before = self.store.snapshot(self.binding)
+            self.assertEqual(self.store.report(self.binding, "device-n8p", gen, 2, late), "invalid")
+            self.assertEqual(self.store.snapshot(self.binding), before)
+
+    def test_missing_reading_and_reconnect_preserve_the_last_known_sample_time(self):
+        self.connect()
+        def report(gen, seq, data):
+            return self.store.report(self.binding, "device-n8p", gen, seq, data)
+        sample = {"value": 34, "sampled_at": self.now}
+        self.assertEqual(report(1, 1, {"battery": sample}), "accepted")
+        self.assertEqual(report(1, 2, {}), "accepted")
+        self.assertEqual(self.store.snapshot(self.binding).metrics, {})
+        self.connect(2)
+        sample["sampled_at"] -= timedelta(microseconds=1)
+        self.assertEqual(report(2, 1, {"battery": sample}), "invalid")
+        self.assertEqual(self.store.snapshot(self.binding).seq, 0)
+
+    def test_disconnect_has_priority_and_old_close_does_not_affect_new_stream(self):
+        self.connect()
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 1, 1), "accepted")
+        self.assertTrue(hasattr(self.store, "disconnect"))
+        self.store.disconnect(self.binding, "device-n8p", 1)
+        self.assertEqual(self.store.snapshot(self.binding).link, "disconnected")
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 1, 2), "stale")
+        self.connect(2)
+        self.store.disconnect(self.binding, "device-n8p", 1)
+        self.assertEqual(self.store.snapshot(self.binding).link, "connecting")
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 2, 1), "accepted")
+        self.assertEqual(self.store.snapshot(self.binding).link, "online")
+
+    def test_backward_clock_does_not_refresh_or_rewind_the_stream(self):
+        self.connect()
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 1, 1), "accepted")
+        self.now -= timedelta(microseconds=1)
+        self.assertEqual(self.store.snapshot(self.binding).link, "stale")
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 1, 2), "unavailable")
+        self.assertEqual(self.store.snapshot(self.binding).seq, 1)
+        self.connect(2)
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 2, 1), "unavailable")
+
+    def test_cross_client_counters_cannot_exceed_safe_integers(self):
+        self.assertEqual(self.store.connect(self.binding, "device-n8p", 2**53), "denied")
+        self.connect()
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 1, 2**53), "denied")
+        self.assertEqual(self.store.heartbeat(self.binding, "device-n8p", 1, 2**53 - 1), "accepted")

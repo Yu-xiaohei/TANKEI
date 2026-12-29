@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name" translatable="false">TANKEI Node</string>
+    <string name="offline">本机离线</string>
+    <string name="offline_detail">急停会阻止上报，重启后仍有效。</string>
+    <string name="paused">本机已暂停</string>
+    <string name="paused_detail">急停已保存，重启后仍会阻止上报。</string>
+    <string name="unverified">已阻止上报</string>
+    <string name="unverified_detail">无法确认急停状态已保存。请检查本机存储并重试。</string>
+    <string name="binding_label">设备绑定</string>
+    <string name="binding_value">未绑定</string>
+    <string name="connection_label">Core 连接</string>
+    <string name="connection_value">未连接</string>
+    <string name="receipt_label">急停回执</string>
+    <string name="receipt_none">未发出</string>
+    <string name="receipt_unconfirmed">未确认</string>
+    <string name="stop">本机急停</string>
+    <string name="stopped">本机已急停</string>
+    <string name="retry">重试保存</string>
+</resources>

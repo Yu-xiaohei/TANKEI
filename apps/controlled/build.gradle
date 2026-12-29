@@ -2,16 +2,41 @@ plugins {
     id 'com.android.application' version '9.1.1'
 }
 
+def nodeResources = layout.buildDirectory.dir('generated/node/res')
+def prepareNodeResources = tasks.register('prepareNodeResources', Sync) {
+    into nodeResources
+    from('../controller/src/main/res') {
+        include 'values/tk_colors.xml', 'values-night/tk_colors.xml', 'values/tk_dimensions.xml'
+    }
+    from('../../assets/brand/05-node/tankei-node-light-512.png') {
+        into 'drawable-nodpi'
+        rename { 'node_mark.png' }
+    }
+    from('../../assets/brand/05-node/tankei-node-dark-512.png') {
+        into 'drawable-night-nodpi'
+        rename { 'node_mark.png' }
+    }
+}
+
+def alphaResources = layout.buildDirectory.dir('generated/alpha/res')
+def prepareAlphaResources = tasks.register('prepareAlphaResources', Sync) {
+    into alphaResources
+    from('../controller/src/debug/res') {
+        include 'values/launcher.xml', 'values-night/launcher.xml',
+                'drawable/launcher_alpha_foreground.xml', 'mipmap-anydpi/launcher_alpha.xml'
+    }
+}
+
 android {
     namespace = 'com.yunobase.tankei.controlled'
     compileSdk = 35
 
     defaultConfig {
         applicationId = 'com.yunobase.tankei.controlled'
-        minSdk = 33
+        minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = 'v0.1.0.0-alpha010.15.1227'
+        versionCode = 2
+        versionName = 'v0.1.0.0-alpha010.16.1229'
         testInstrumentationRunner = 'com.yunobase.tankei.controlled.test_controlled_protocol'
     }
 
@@ -30,4 +55,16 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         encoding = 'UTF-8'
     }
+
+    sourceSets.main.java.srcDir('../../packages/device-wire/src/main/java')
+    sourceSets.main.res.srcDir(nodeResources.get().asFile)
+    sourceSets.debug.res.srcDir(alphaResources.get().asFile)
+}
+
+tasks.named('preBuild').configure {
+    dependsOn prepareNodeResources
+}
+
+tasks.matching { it.name == 'preDebugBuild' }.configureEach {
+    dependsOn prepareAlphaResources
 }

@@ -1,5 +1,7 @@
 # TANKEI 主控 · Android
 
+`v0.1.0.0-alpha010.16.1229`：在原生设备状态页选择「设备配对演练」。仅调试包内嵌[离线配对页](../web/alpha/pairing.html)，与 Web 共用 15 种场景；不绑定实体设备，不把演练动作写入 Core。WebView 仅返回包内白名单文件，禁止网络和本地文件访问。
+
 `A-02` / `002.1` 首屏展示[只读设备状态](../../docs/features/device-status/README.md)，通过「模拟场景」切换九个虚构样例。下方保留原生[设计基线](../../docs/design/README.md)，右上角「柔雾参考」打开离线 APP 样例。验收页及启动入口仅在 `src/debug/`，调试包 `com.yunobase.tankei.console.alpha` 不申请权限，不连接设备或服务。`src/main/` 提供主题、`Typography` 和 `DeviceSummaryView`，没有正式产品入口。
 
 ## 构建
@@ -16,7 +18,7 @@ node scripts/prepare.mjs
 gradle --offline --no-daemon --max-workers=2 "-Pandroid.aapt2FromMavenOverride=$env:ANDROID_HOME\build-tools\36.0.0\aapt2.exe" assembleDebug assembleDebugAndroidTest
 ```
 
-应用内沿用[主控品牌包](../../assets/brand/02-app/)明暗两版 192 像素原图。[Alpha 启动图标](../../assets/brand/README.md#alpha-应用图标)独立叠加右下角小写 `alpha` 斜幅。`copyAlphaPreview` 仅为调试包同步五份 WebView 参考资源和一份原生视图使用的状态样例；WebView 不读取状态样例。调试制品不提交到仓库。更改设计变量时，在仓库根目录运行 `node scripts/design.mjs --write` 并复测，不手改 `tk_*.xml`。
+应用内沿用[主控品牌包](../../assets/brand/02-app/)明暗两版 192 像素原图。[Alpha 启动图标](../../assets/brand/README.md#alpha-应用图标)独立叠加右下角小写 `alpha` 斜幅。`copyAlphaPreview` 仅为调试包同步两套 WebView 参考资源和一份原生视图使用的状态样例；WebView 不读取状态样例。调试制品不提交到仓库。更改设计变量时，在仓库根目录运行 `node scripts/design.mjs --write` 并复测，不手改 `tk_*.xml`。
 
 ## 验收
 

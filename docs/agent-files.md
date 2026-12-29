@@ -2,6 +2,10 @@
 
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
+| `tests/test_core_device_enrollment.py`、`tests/test_core_device_lab.py`、`tests/test_core_device_wss.py` | A-11 隔离库、可信绑定、双端获准摘要和回环 TLS 联测 | [Core 说明](../services/core/README.md#a-11-独立模块) | 长期回归；临时库、证书和密钥随测试销毁 |
+| `tests/test_pairing_web.cjs`、`output/playwright/test_a11/test_pairing_*.png` | A-11 配对演练、确认、断线、暂未回执、撤销与布局 | 根目录 `node tests/test_pairing_web.cjs` | 测试随页面保留；合成截图限本地复核，同次验收完毕后可替换 |
+| `tests/test_git_index.test.mjs` | 工程检查：被控端源码范围及强制暂存私有文件的拒绝路径 | `node --test tests/test_git_index.test.mjs`，仅在 `.agent-tmp/` 创建一次性 Git 索引并随测试清理 | 随公开工程排除检查保留 |
+| `apps/controlled/src/androidTest/java/com/yunobase/tankei/controlled/test_controlled_protocol.java` | A-11 被控端原生仪器测试 | [被控端复现](../apps/controlled/README.md#本地复现) | 随独立被控端保留，不作真机联测 |
 | `apps/controller/src/main/java/com/yunobase/tankei/console/DeviceReportClient.java`、`apps/controller/src/androidTest/java/com/yunobase/tankei/console/test_device_summary.java` | A-11 长期测试，Android 端严格连接、心跳、读数帧序列化与原生状态回归；不打开网络 | `gradle --offline --no-daemon --max-workers=2 -Pandroid.aapt2FromMavenOverride=... assembleDebug assembleDebugAndroidTest` 后安装两份 APK，运行 `am instrument -w com.yunobase.tankei.console.alpha.test/com.yunobase.tankei.console.test_device_summary` | 随 A-11 真机接入保留；真实 WSS 接入后继续复用协议测试 |
 | `tests/test_task_receipt.test.mjs` | 长期测试，受理、重复和隔离示例 | `node --test tests/test_task_receipt.test.mjs` | 接收协议变更一起更新；真实测试覆盖后评估替代 |
 | `tests/test_muse_reconcile.test.mjs` | 长期测试，A-09 双聊事件、执行汇总与外部观察离线核对 | `node --test tests/test_muse_reconcile.test.mjs` | 随限时试点日志格式保留；仅合成数据 |

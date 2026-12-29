@@ -32,7 +32,7 @@ if (existsSync(source)) {
 function checkLinks() {
   const files = ['README.md','CONTRIBUTING.md','CODE_OF_CONDUCT.md','SECURITY.md','scripts/README.md',
     'contracts/README.md','assets/brand/README.md','apps/web/README.md','apps/controller/README.md',
-    'services/core/README.md'];
+    'apps/controlled/README.md','services/core/README.md'];
   for (const path of readdirSync('docs', {recursive:true})) {
     if (!path.endsWith('.md') || path.startsWith(`archive${sep}notion-`) ||
         (!existsSync(source) && path.endsWith('.local.md'))) continue;
@@ -50,6 +50,8 @@ function checkExclusions() {
     '.codex-attachments/example.txt','archive/preview-20261217/README.md','tools/tag-map/index.html',
     'outputs/open-source-docs/templates.md','docs/work/reference.local.md','contracts/.env','tests/fixture.key',
     'apps/controller/local.properties','apps/controller/build/example.xml','apps/controller/.gradle/cache',
+    'apps/controlled/local.properties','apps/controlled/build/example.xml','apps/controlled/.gradle/cache',
+    'apps/controlled/src/main/assets/pairing.json','tools/site/build.mjs',
     'apps/web/.env','packages/design/.env','output/test_a01/example.apk',
     'services/core/.env','services/core/.venv/pyvenv.cfg','services/core/data/PG_VERSION',
     'services/core/tankei_core/.env','output/test_a03/pg16/package/native/bin/postgres.exe',
@@ -57,9 +59,7 @@ function checkExclusions() {
   const git = args => execFileSync('git', args, {encoding:'utf8'}).trim();
   const ignored = git(['check-ignore','--no-index','--',...probes]).split(/\r?\n/);
   if (ignored.length !== probes.length) throw new Error('存在未排除的私有路径，请检查 .gitignore');
-  const staged = git(['ls-files','--','private','archive','.codex-attachments','outputs','tools','docs/archive',
-    'docs/log.md','docs/work/reference.local.md','docs/architecture/*',':!docs/architecture/map.md']);
-  if (staged) throw new Error('已跟踪私有资料，请停止提交并核对索引');
+  execFileSync(process.execPath, ['scripts/check-index.mjs'], {stdio:'inherit'});
   console.log(`Git：${probes.length} 项路径检查通过`);
 }
 

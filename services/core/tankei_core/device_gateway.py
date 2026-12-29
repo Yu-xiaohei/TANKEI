@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+import asyncio
+from collections.abc import Callable
 from typing import Any, Protocol
 
 from .device_transport import DeviceTransport, TransportReply
@@ -28,25 +29,34 @@ def _payload(reply: TransportReply) -> dict[str, Any]:
 class DeviceGateway:
     """Serve one socket with an already configured DeviceTransport."""
 
-    def __init__(self, transport_factory: Callable[[], DeviceTransport]):
+    def __init__(self, transport_factory: Callable[[], DeviceTransport], *, threaded=False):
         self._transport_factory = transport_factory
+        self._threaded = threaded
+
+    async def _run(self, operation, *args):
+        # The PostgreSQL adapter may wait for a transaction; SQLite fixtures are thread-bound.
+        if self._threaded:
+            return await asyncio.to_thread(operation, *args)
+        return operation(*args)
 
     async def serve(self, socket: SocketLike) -> None:
         transport = self._transport_factory()
         await socket.accept()
         try:
-            connect = transport.connect(await socket.receive_bytes())
+            connect = await self._run(transport.connect, await socket.receive_bytes())
             await socket.send_json(_payload(connect))
-            if connect.state not in ("connected", "reconnected", "duplicate"):
+            if connect.state not in ("connected", "reconnected"):
                 await socket.close(4403)
                 return
             while True:
-                reply = transport.receive(await socket.receive_bytes())
+                reply = await self._run(transport.receive, await socket.receive_bytes())
                 await socket.send_json(_payload(reply))
                 if reply.state in ("denied", "stale", "unavailable", "invalid", "not_connected"):
                     await socket.close(4403)
                     return
-        except (ConnectionError, EOFError, StopAsyncIteration):
+        except StopAsyncIteration:
             await socket.close(1000)
+        except (ConnectionError, EOFError):
+            return
         finally:
-            transport.close()
+            await self._run(transport.close)

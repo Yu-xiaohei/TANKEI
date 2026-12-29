@@ -91,6 +91,22 @@ class PairingPersistenceTest(unittest.TestCase):
             self.assertEqual(ledger.revoke(self.ref), "revoked")
             self.assertIsNone(ledger.lookup_binding(marker, now=self.now))
 
+    def test_fractional_deadline_and_clock_rollback_do_not_reopen_a_pairing(self):
+        with self.open() as ledger:
+            deadline = self.now + timedelta(microseconds=1)
+            ledger.create(self.ref, "sample-a", deadline, credential=self.credential, now=self.now)
+            self.assertEqual(ledger.lookup(self.ref, now=self.now).state, "pending")
+            self.assertEqual(ledger.decide(self.ref, "sample-a", "confirm", now=self.now), "confirmed")
+            self.assertEqual(ledger.bind(self.ref, self.credential, now=deadline), "denied")
+            self.assertEqual(ledger.bind(self.ref, self.credential, now=self.now), "denied")
+            self.assertEqual(ledger.lookup(self.ref, now=self.now).state, "expired")
+
+    def test_freeze_before_first_invitation_survives_reopen(self):
+        with self.open() as ledger:
+            self.assertEqual(ledger.freeze(), "frozen")
+        with self.open() as ledger:
+            self.assertEqual(ledger.create(self.ref, "sample-a", self.deadline, now=self.now), "denied")
+
     def test_invalid_values_do_not_create_records(self):
         with self.open() as ledger:
             self.assertEqual(

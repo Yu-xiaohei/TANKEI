@@ -18,6 +18,8 @@
 
 **进度交付。** `prepare.mjs` 保持离线。按[节点同步规则](../CONTRIBUTING.md#进度与-git-同步)另行推送 Git、发布并回读开发站 `/progress/`，不能直接上传本地 HTML。完整工作区的发布与回退方法见本机索引，公开工程副本不包含服务器工具。
 
+**提交前复查。** 暂存后在根目录运行 `node scripts/check-index.mjs`，检查被强制加入的排除路径。没有其他 Git 钩子时可按次用 `git -c core.hooksPath=scripts/hooks commit` 在提交时再次检查。不要用它覆盖现有钩子。路径检查不能代替对暂存内容逐项复核，也不能移除历史副本。
+
 ## 进度字段
 
 - `tasks` 是工作节点，负责排期、依赖和本人确认。`development`、`self`、`integration`、`acceptance` 分别是[四份清单](../docs/quality/README.md)。四类独立计数，准备工作只保留节点。

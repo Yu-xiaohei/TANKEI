@@ -45,8 +45,7 @@ class DeviceWsAppTest(unittest.TestCase):
             now=lambda: self.now,
         )
         self.transport = DeviceTransport(
-            identity=identity, reports=reports,
-            is_bound=lambda ref: self.pairing.lookup_binding(ref, now=self.now) is not None,
+            identity_for=lambda ref: identity if ref == self.binding_ref else None, reports=reports,
         )
         self.app = create_device_app(lambda: self.transport)
 
@@ -135,7 +134,9 @@ class DeviceWsAppTest(unittest.TestCase):
             [json.loads(message["text"])["state"] for message in replies],
             ["connected", "accepted", "accepted"],
         )
-        self.assertEqual(closes, [{"type": "websocket.close", "code": 1000, "reason": ""}])
+        # ASGI 2.4 forbids sending another close after the peer disconnected.
+        self.assertEqual(closes, [])
+        self.assertFalse(self.transport.connected)
 
 
 if __name__ == "__main__":

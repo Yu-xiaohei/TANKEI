@@ -42,6 +42,7 @@ class PersistentStopLatch:
     def __init__(self, path: str | Path):
         self._db = sqlite3.connect(path, timeout=5, isolation_level=None)
         self._db.execute("PRAGMA busy_timeout = 5000")
+        self._db.execute("CREATE TABLE IF NOT EXISTS safety_freeze (id INTEGER PRIMARY KEY CHECK(id=1))")
         self._db.execute(
             """
             CREATE TABLE IF NOT EXISTS device_safety (
@@ -92,11 +93,13 @@ class PersistentStopLatch:
         if not self._valid_ref(binding_ref):
             return "denied"
         try:
-            self._db.execute(
-                "INSERT INTO device_safety (binding_ref, state) VALUES (?, 'armed')",
+            added = self._db.execute(
+                """INSERT INTO device_safety (binding_ref, state)
+                   SELECT ?, 'armed' WHERE NOT EXISTS (SELECT 1 FROM safety_freeze)
+                   AND NOT EXISTS (SELECT 1 FROM device_safety WHERE state='frozen')""",
                 (str(binding_ref),),
-            )
-            return "armed"
+            ).rowcount
+            return "armed" if added else "denied"
         except sqlite3.IntegrityError:
             row = self._row(binding_ref)
             return "armed" if row and row[1] == "armed" else "denied"
@@ -144,7 +147,7 @@ class PersistentStopLatch:
         try:
             self._db.execute("BEGIN IMMEDIATE")
             row = self._row(binding_ref)
-            if row is None or row[1] != "stop_requested":
+            if row is None or row[1] != "stop_requested" or now < _datetime(row[2]):
                 self._db.execute("ROLLBACK")
                 return "denied"
             self._db.execute(
@@ -168,15 +171,15 @@ class PersistentStopLatch:
             return "denied"
         try:
             self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute("INSERT OR IGNORE INTO safety_freeze VALUES (1)")
             self._db.execute(
                 """
                 UPDATE device_safety
                 SET state = 'frozen',
-                    requested_at = COALESCE(requested_at, ?),
-                    acknowledged_at = COALESCE(acknowledged_at, ?)
+                    requested_at = COALESCE(requested_at, ?)
                 WHERE state IN ('armed', 'stop_requested', 'stopped')
                 """,
-                (frozen_at, frozen_at),
+                (frozen_at,),
             )
             self._db.execute("COMMIT")
             return "frozen"

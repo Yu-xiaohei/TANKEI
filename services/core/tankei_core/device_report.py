@@ -3,7 +3,7 @@
 import math
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from threading import Lock
 from typing import Any
@@ -12,6 +12,7 @@ from uuid import UUID
 
 _DEVICE_ID = re.compile(r"device-[a-z0-9]{1,32}\Z")
 _METRIC_NAME = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
+MAX_COUNTER = 2**53 - 1
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,9 @@ class _Connection:
     seq: int = 0
     received_at: datetime | None = None
     metrics: dict[str, Metric] | None = None
+    disconnected: bool = False
+    last_received_at: datetime | None = None
+    sampled: dict[str, datetime] = field(default_factory=dict)
 
 
 class DeviceReportStore:
@@ -49,11 +53,15 @@ class DeviceReportStore:
 
     def __init__(self, *, is_bound: Callable[[UUID], bool], now: Callable[[], datetime],
                  heartbeat_timeout: timedelta = timedelta(seconds=60),
-                 can_report: Callable[[UUID], bool] | None = None):
+                 can_report: Callable[[UUID], bool] | None = None,
+                 stream_guard: Callable[[UUID, str, int, bool], bool] | None = None,
+                 allowed_metric: Callable[[str, Any], bool] | None = None):
         self._is_bound = is_bound
         self._now = now
         self._heartbeat_timeout = heartbeat_timeout
         self._can_report = can_report
+        self._stream_guard = stream_guard
+        self._allowed_metric = allowed_metric
         self._lock = Lock()
         self._connections: dict[UUID, _Connection] = {}
         self._revoked: set[UUID] = set()
@@ -69,11 +77,11 @@ class DeviceReportStore:
 
     @staticmethod
     def _valid_generation(generation: int) -> bool:
-        return type(generation) is int and generation >= 1
+        return type(generation) is int and 1 <= generation <= MAX_COUNTER
 
     @staticmethod
     def _valid_seq(seq: int) -> bool:
-        return type(seq) is int and seq >= 1
+        return type(seq) is int and 1 <= seq <= MAX_COUNTER
 
     def _time(self) -> datetime | None:
         try:
@@ -83,7 +91,7 @@ class DeviceReportStore:
         return value if type(value) is datetime and value.tzinfo is UTC else None
 
     def _authorized(self, binding_ref: UUID) -> bool:
-        if binding_ref in self._revoked or self._frozen or not self._valid_binding(binding_ref):
+        if not self._valid_binding(binding_ref) or self._frozen or binding_ref in self._revoked:
             return False
         if self._can_report is not None:
             try:
@@ -93,6 +101,14 @@ class DeviceReportStore:
                 return False
         try:
             return self._is_bound(binding_ref) is True
+        except Exception:
+            return False
+
+    def _current(self, ref, device, generation, opening=False):
+        if self._stream_guard is None:
+            return True
+        try:
+            return self._stream_guard(ref, device, generation, opening) is True
         except Exception:
             return False
 
@@ -138,9 +154,23 @@ class DeviceReportStore:
                     return "stale"
                 if generation == current.generation:
                     return "duplicate"
-            self._connections[binding_ref] = _Connection(device_id, generation,
-                                                         metrics=current.metrics if current else {})
+            if not self._current(binding_ref, device_id, generation, opening=True):
+                return "denied"
+            self._connections[binding_ref] = _Connection(
+                device_id, generation, metrics=current.metrics if current else {},
+                last_received_at=current.last_received_at if current else None,
+                sampled=current.sampled if current else {},
+            )
             return "connected" if current is None else "reconnected"
+
+    def disconnect(self, binding_ref: UUID, device_id: str, generation: int) -> None:
+        """Retain the last sample, but never let an old close take down a newer stream."""
+        if not self._valid_binding(binding_ref) or not self._valid_generation(generation):
+            return
+        with self._lock:
+            current = self._connections.get(binding_ref)
+            if current and current.device_id == device_id and current.generation == generation:
+                current.disconnected = True
 
     def revoke(self, binding_ref: UUID) -> str:
         """Invalidate a binding and its current connection."""
@@ -165,6 +195,9 @@ class DeviceReportStore:
         normalized = self._normalize_metrics(metrics)
         if normalized is None:
             return "invalid"
+        if self._allowed_metric is not None and not all(
+                self._allowed_metric(name, metric.value) for name, metric in normalized.items()):
+            return "invalid"
         return self._accept(binding_ref, device_id, generation, seq, normalized)
 
     def _accept(self, binding_ref: UUID, device_id: str, generation: int, seq: int,
@@ -178,19 +211,25 @@ class DeviceReportStore:
             current = self._connections.get(binding_ref)
             if current is None or current.device_id != device_id:
                 return "denied"
-            if generation < current.generation or generation != current.generation:
+            if generation != current.generation or current.disconnected:
                 return "stale"
+            if not self._current(binding_ref, device_id, generation):
+                return "denied"
             if seq <= current.seq:
                 return "duplicate" if seq == current.seq else "stale"
             received_at = self._time()
-            if received_at is None:
+            if received_at is None or (current.last_received_at and received_at < current.last_received_at):
                 return "unavailable"
             if metrics is not None:
-                for metric in metrics.values():
-                    if metric.sampled_at is not None and metric.sampled_at > received_at:
+                for name, metric in metrics.items():
+                    previous = current.sampled.get(name)
+                    if metric.sampled_at is not None and (metric.sampled_at > received_at or
+                            (previous and metric.sampled_at < previous)):
                         return "invalid"
+                current.sampled.update((name, m.sampled_at) for name, m in metrics.items()
+                                       if m.sampled_at is not None)
             current.seq = seq
-            current.received_at = received_at
+            current.received_at = current.last_received_at = received_at
             if metrics is not None:
                 current.metrics = metrics
             return "accepted"
@@ -200,14 +239,16 @@ class DeviceReportStore:
             if not self._authorized(binding_ref):
                 return None
             current = self._connections.get(binding_ref)
-            if current is None:
+            if current is None or not self._current(binding_ref, current.device_id, current.generation):
                 return None
             now = self._time()
             if now is None:
                 return None
-            if current.received_at is None:
+            if current.disconnected:
+                link = "disconnected"
+            elif current.received_at is None:
                 link = "connecting"
-            elif now - current.received_at > self._heartbeat_timeout:
+            elif now < current.received_at or now - current.received_at > self._heartbeat_timeout:
                 link = "stale"
             else:
                 link = "online"
