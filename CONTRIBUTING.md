@@ -37,7 +37,7 @@
 
 1. 更新任务源和对应文档，按工作号、清单号、完整版本、实测环境、结论与前置项核对。失败保留证据，退回后同步撤销受影响的通过标记。
 2. 执行 `node scripts/prepare.mjs --write` 和 `node scripts/prepare.mjs`，核对四份生成清单、页面、相关产品测试和暂存差异。进度页交互变动另跑 `node tests/test_work_web.cjs`。
-3. 提交并推送已授权的工作分支。用 `git ls-remote --heads origin <分支>` 对照 `git rev-parse HEAD`，一致才记为 Git 已同步；失败不强推。
+3. 提交已授权的工作分支。推送前按[工具说明](scripts/README.md)运行 `node scripts/check-history.mjs`，核对实际推送范围，路径检查失败或授权不足时停止。获准推送后用 `git ls-remote --heads origin <分支>` 对照 `git rev-parse HEAD`，一致才记为 Git 已同步；失败不强推。
 4. 同步[开发站工程进度](https://dev.tankei.yunobase.com/progress/)。2026-12-22 本人已将该路径纳入常规授权。核对公开字段、隐藏阻塞详情，按本机发布记录隔离预览；只允许该页变化，保留上版再切换。无内容变化时只复核、不重复发布。通过公网 HTTPS 回读，比对发布页摘要、任务数、状态、版本与依赖。失败时按记录回退，分别报告 Git 和线上状态，不能用推送成功代替上线验证。
 
 APK、截图、私有记录和运行配置留在本地。此授权不含合并主分支、修改其他页面或路由、部署业务服务或发布应用。没有发布环境时标注“开发站待同步”，不把发布凭据带进仓库。
