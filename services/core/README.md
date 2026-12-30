@@ -82,6 +82,7 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 | [9 · 停止查证](tankei_core/device_stop_schema.py) | 仅增设备安全函数，凭设备持有证明和原配对记录核对或确认停止，不下发任务或恢复执行 | [停止回执](../../tests/test_core_device_stop_sync.py) |
 | [10 · 申请查证](tankei_core/device_claim_schema.py) | 按原设备持有证明和目标只读查证，未确认或旧绑定尚未释放时不放行 | [申请查证](../../tests/test_core_device_claim_status.py) |
 | [11 · 短信许可](tankei_core/device_pnvs_schema.py) | 每个签发身份一份有期限的许可，限定目标、剩余次数和最近一次发送尝试；应用不可读写表或自行增额 | [隔离短信](../../tests/test_core_device_pnvs.py) |
+| [12 · 重启恢复](tankei_core/device_resume_schema.py) | 仅显式托管的新登记写入恢复摘要；旧行保持空值。应用只能调用布尔校验函数，不能直接读写摘要 | [登记与重启](../../tests/test_core_device_login.py) |
 
 数据库只供单个 Core 服务使用，不能让多个服务同时做启动恢复。权限和预算是内部模块，未串接真实执行。合测只离线读取[脱敏回放](../../docs/quality/h-01.md)，不需要启动进程。
 
@@ -133,7 +134,26 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 2. 用同一个隔离库的迁移角色与应用配置调用 `confirm`。应用角色不能自行开户。串行核对库中尚无所有者，包括冻结或未完成初始化的旧身份。按数据库时钟验证动态码，同一事务写入所有者、签发凭据摘要和已消费时段；结果不明不重放。
 3. 成功只返回本次运行的登录服务、所有者引用和可选短信路由摘要。不会分配发送许可、申请云凭据、签发登录会话或配对设备。使用模拟短信接口时，测试宿主另行核准回环路由的单次许可。登录必须用新的动态码。
 
-**复现。** 在 `services/core/` 运行 `uv run --no-env-file --locked --inexact --offline python -B -m unittest discover -s ../../tests -p test_core_device_login.py -v`，再按下节跑管理页和 Chrome 联测。试验结束销毁临时库；进程退出后材料不可恢复，不能将此入口当成生产账号初始化或恢复工具。继续保留原短信占用记录。
+**复现。** 在 `services/core/` 运行 `uv run --no-env-file --locked --inexact --offline python -B -m unittest discover -s ../../tests -p test_core_device_login.py -v`，再按[管理页说明](#本人验证与浏览器联测)跑 Chrome 联测。试验结束销毁临时库。默认不托管，进程退出后材料不可恢复，不能将此入口当成生产账号初始化或恢复工具。继续保留原短信占用记录。
+
+## 隔离身份重启恢复
+
+`010.31` 只在测试宿主显式传入 `retain` 时保留合成身份。普通 Core、首次登记默认路径和 `Trial-Login.cmd` 都不启用托管。没有新增 HTTP 路由或自动恢复操作。
+
+1. 宿主预先准备独占的私有目录，另行提供 32 字节随机密钥。[OwnerStore](tankei_core/device_owner_store.py) 使用锁定版本的 `cryptography` Fernet 密封所有者编号、签发材料、Argon2id 验证值及验证器种子。文件不含明文密码、短信验证码、云凭据或宿主密钥。独占创建、刷盘和读回一致才确认；不覆盖已存在的文件。
+2. [登记](tankei_core/device_owner_setup.py)在单一所有者事务内写入与身份材料和短信路由绑定的摘要。托管失败或确认时已超时则回滚。文件和数据库并非同一事务；孤立文件不能用于登录，结果不明时保留原件、核对原库，不重试登记。
+3. 新进程用应用角色调用 `resume_owner`，核对密封材料、原路由及原库中仍有效的签发身份。只读核对成功只重建登录服务，不创建会话、不调用短信、不重置限额。丢失密钥、材料不符、身份冻结或已撤销均停止，不能切换路径补登。
+
+**复现。** 完成上面的依赖同步，在 `services/core/` 运行以下两组，或使用完整 Core 套件。父进程只充当临时密钥提供者和测试手机，两个 `spawn` 子进程先后退出，使用同一隔离库。再用[浏览器联测](#本人验证与浏览器联测)验证重新载入的签发身份。
+
+```powershell
+uv run --no-env-file --locked --inexact --offline python -B -m unittest discover -s ../../tests -p test_core_device_owner_store.py -v
+uv run --no-env-file --locked --inexact --offline python -B -m unittest discover -s ../../tests -p test_core_device_login.py -v
+```
+
+另一个独立用例仅重启[夹具](../../tests/test_core_cluster.py)自身新建的 PostgreSQL 16。重启前核对临时目录、实例数据目录和端口，重启后确认数据库进程启动时间变化、登录次数和已用动态码时段不变，注销的会话仍然失效。密钥切换演练只向另一个新目录写入新副本，单独核对两把临时密钥；不删除或撤销旧副本。
+
+**边界。** 宿主和目录的权限隔离是前提，Windows ACL 需由宿主保证。测试结束销毁目录、密钥与数据库。密封文件即使换目录也不得提交。正式密钥来源、轮换和吊销、备份、整机重启和遗失验证器后的独立恢复未验收；不要在此夹具中使用真实材料。
 
 ## 本人验证与浏览器联测
 
@@ -150,7 +170,7 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_
 
 上面是未设置 `TANKEI_TEST_AVD` 的默认路径，发送端为 Python。[模拟器路径](../../apps/controlled/README.md#模拟器与管理页联测)改用 Node Lab 独立发起 HTTPS 申请、查证、绑定与停机回执，不发送合成读数。仅此路径由[测试驱动](../../tests/test_device_lab_emulator.py)挂载临时的单次图片传递端点，检查请求来源和本轮仪器进程的持有证明。该端点不在 Core 工厂中，不允许站点或真实服务复用。两种测试串行执行，分别留证。
 
-浏览器套件包含两个独立用例。`test_synthetic_console` 使用内存收件箱，按上述选项选择设备端。`test_pnvs_console` 始终使用 Python 模拟设备和单次短信许可，向本机 HTTPS 替身提交表单。仅从替身取得验证码，并核对收件目标、发送流水及剩余额度。单独复测后者时，在上述命令末尾追加 `-k test_pnvs_console`。
+浏览器套件包含两个独立用例。`test_synthetic_console` 使用默认不托管的身份和内存收件箱，按上述选项选择设备端。`test_pnvs_console` 从密封材料重新创建登录服务后才挂载页面，始终使用 Python 模拟设备和单次短信许可，向本机 HTTPS 替身提交表单。仅从替身取得验证码，并核对收件目标、发送流水及剩余额度。单独复测后者时，在上述命令末尾追加 `-k test_pnvs_console`。
 
 ## 阿里云号码认证
 

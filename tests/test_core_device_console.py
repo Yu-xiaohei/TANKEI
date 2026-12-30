@@ -3,7 +3,6 @@
 import hashlib
 import json
 import secrets
-import time
 import unittest
 from datetime import UTC, datetime
 from http.client import HTTPSConnection
@@ -21,12 +20,13 @@ from tankei_core.device_owner_setup import OwnerSetup
 from tankei_core.server import create_app
 from test_core_device_enrollment import digest
 from test_core_device_lab import handshake
+from test_core_device_login import enrollment_code
 from test_core_device_wss import loopback
 from test_core_http import sandbox
 
 
 class ConsoleFixture:
-    def __init__(self, db, settings, operator, *, pnvs=None):
+    def __init__(self, db, settings, operator, *, pnvs=None, retain=None):
         self.db = db
         self.config = Config.read(settings, migration=False)
         self.service = DeviceEnrollment(self.config)
@@ -35,16 +35,8 @@ class ConsoleFixture:
         self.sms = None
         pending = OwnerSetup(self.password, self.password)
         self.authenticator = pyotp.parse_uri(pending.uri())
-        # Simulate a phone one interval behind during setup, then synchronized at login.
-        # Avoid starting in the final two seconds of that code's acceptance window.
-        stamp = db.execute("SELECT clock_timestamp()").fetchone()[0]
-        interval = self.authenticator.interval
-        remaining = interval - stamp.timestamp() % interval
-        if remaining < 2:
-            time.sleep(remaining + 0.05)
-            stamp = db.execute("SELECT clock_timestamp()").fetchone()[0]
-        code = self.authenticator.at(stamp, counter_offset=-1)
-        registered = pending.confirm(operator, self.config, code, pnvs=pnvs,
+        code = enrollment_code(self.authenticator, lambda: db.execute("SELECT clock_timestamp()").fetchone()[0])
+        registered = pending.confirm(operator, self.config, code, pnvs=pnvs, retain=retain,
                                      deliver=self._deliver if pnvs is None else None)
         if registered is None:
             raise AssertionError("isolated owner setup did not complete")

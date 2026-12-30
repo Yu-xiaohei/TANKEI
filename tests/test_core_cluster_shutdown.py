@@ -68,3 +68,22 @@ class ShutdownTest(unittest.TestCase):
             self.assertTrue(self.marker.is_file())
         self.assertFalse(self.marker.parent.parent.exists())
         self.assertTrue(self.parent.is_dir())
+
+    def test_restart_is_scoped_to_the_live_fixture(self):
+        self.simulate = "stopped"
+        with fixture.restartable_cluster() as (_, _, _, restart):
+            self.assertTrue(self.marker.is_file())
+            other = self.marker.parent.with_name("original")
+            self.marker.parent.rename(other)
+            self.marker.parent.mkdir()
+            self.marker.touch()
+            try:
+                with self.assertRaises(RuntimeError):
+                    restart()
+            finally:
+                self.marker.unlink()
+                self.marker.parent.rmdir()
+                other.rename(self.marker.parent)
+        with self.assertRaises(RuntimeError):
+            restart()
+        self.assertEqual(self.stop_calls, 1)

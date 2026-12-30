@@ -12,7 +12,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 
 [Muse 原生续接规则](docs/quality/a-09-muse.md#原生续接与回执)限定原私人聊天，不等于服务端能验证聊天身份或收到独立回执。[查回后结束](docs/quality/a-09-conversations.md#查回后结束)仅在隔离环境验证。私人业务往返 `0/2`，启用前仍须验证原聊身份、跨聊隔离和独立回执。虚构任务的 [Muse 逐笔费用](docs/quality/a-09-conversations.md#本轮用量核对)单独记录，不作为通过条件。
 
-A-11 的[本机三重登录与注销联测](docs/quality/a-11-pairing.md#01030-本机三重登录联测)已由本人确认通过。使用临时身份，尚未绑定正式账号或真机。正式设计中被控手机主动连接远端 Core，不经过个人电脑。
+A-11 的[本机三重登录与注销联测](docs/quality/a-11-pairing.md#01030-本机三重登录联测)已由本人确认通过。另用合成身份验证了[进程重启后继续登录](docs/quality/a-11-pairing.md#01031-隔离身份重启恢复)，未绑定正式账号或真机。正式设计中被控手机主动连接远端 Core，不经过个人电脑。
 
 [H-01 权限与预算](docs/quality/h-01.md)已由本人分别确认通过，[A-08 本地执行](docs/quality/a-08-execution.md)已通过隔离验证。A-01 设计基线已确认，A-02 仅文字提示通过，UI 未定稿。[主站](https://tankei.yunobase.com/)和[开发站](https://dev.tankei.yunobase.com/)只展示开发状态和经过审核的进度快照。尚无对外业务服务或应用发布版本。旧预览只供设计对照。
 

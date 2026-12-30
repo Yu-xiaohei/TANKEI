@@ -63,6 +63,13 @@ def bootstrap(admin, roles, data):
 
 @contextmanager
 def cluster(*, quiet=False):
+    with restartable_cluster(quiet=quiet) as (admin, migrator, app, _):
+        yield admin, migrator, app
+
+
+@contextmanager
+def restartable_cluster(*, quiet=False):
+    """Offer a clean restart only for this fixture's live, disposable data directory."""
     if any(key.upper().startswith("PG") for key in os.environ):
         raise RuntimeError("Remove inherited PG settings before running the fixture")
     bindir = Path(os.environ.get("TANKEI_TEST_PG_BIN", PG_BIN)).resolve(strict=True)
@@ -104,6 +111,22 @@ def cluster(*, quiet=False):
         ctl = [bindir / "pg_ctl", "-D", data, "-w"]
         options = f"-h {HOST} -p {port} -c cluster_name=tankei_test -c unix_socket_directories="
         ready = False
+        owned = None
+        marker = data / "postmaster.pid"
+
+        def current_directory():
+            return (data.is_dir() and data.resolve() == data and os.path.samestat(data.lstat(), owned))
+
+        def restart():
+            if not active or not current_directory() or not marker.is_file():
+                raise RuntimeError("No active fixture to restart")
+            with connect(admin) as db:
+                location, port_number = db.execute("SELECT current_setting('data_directory'), inet_server_port()").fetchone()
+                if not Path(location).samefile(data) or port_number != port:
+                    raise RuntimeError("Unexpected test cluster")
+            subprocess.run([*ctl, "-t", "90", "-m", "fast", "-l", log, "-o", options, "restart"],
+                           stdout=subprocess.DEVNULL, env=clean_env(), timeout=120, check=True)
+
         try:
             log = Path(tmp) / "postgres.log"
             started = subprocess.run(
@@ -114,9 +137,13 @@ def cluster(*, quiet=False):
                 raise RuntimeError(log.read_text(encoding="utf-8", errors="replace")[-1600:])
             ready = True
             bootstrap(admin, roles, data)
-            yield admin, roles["tankei_migrator"], roles["tankei_app"]
+            owned = data.lstat()
+            active = True
+            yield admin, roles["tankei_migrator"], roles["tankei_app"], restart
         finally:
-            marker = data / "postmaster.pid"
+            active = False
+            if owned is not None and not current_directory():
+                raise RuntimeError("Unexpected fixture directory; retained " + tmp)
             if marker.is_file():
                 subprocess.run([*ctl, "-t", "90", "-m", "fast", "stop"], env=clean_env(),
                                stdout=subprocess.DEVNULL, timeout=100, check=True)

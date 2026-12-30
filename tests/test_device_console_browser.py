@@ -17,6 +17,8 @@ from unittest.mock import patch
 from websockets.sync.client import connect
 
 from tankei_core.device_console import create_console
+from tankei_core.device_owner_setup import resume_owner
+from tankei_core.device_owner_store import OwnerStore
 from tankei_core.device_pnvs import AliyunSts, PnvsSms
 from test_core_cluster import HOST, ROOT
 from test_core_device_console import ConsoleFixture
@@ -56,7 +58,18 @@ class BrowserTest(unittest.TestCase):
         subprocess.run([jdk / "javac", "-cp", jar, "-d", classes, parser,
                         ROOT / "tests/test_device_console_qr.java"], check=True, timeout=20)
         db, settings, operator = self.enterContext(sandbox())
-        lab = ConsoleFixture(db, settings, operator, pnvs=pnvs)
+        if pnvs is None:
+            lab = ConsoleFixture(db, settings, operator)
+        else:
+            folder = Path(self.enterContext(tempfile.TemporaryDirectory(
+                prefix=datetime.now().strftime("tmp_a11_custody_%Y%m%d_%H%M%S_"), dir=tmp)))
+            key = secrets.token_bytes(32)
+            lab = ConsoleFixture(db, settings, operator, pnvs=pnvs, retain=OwnerStore(folder, key).retain)
+            resumed = resume_owner(lab.config, lab.owner, load=OwnerStore(folder, key).load, pnvs=pnvs)
+            self.assertIsNotNone(resumed)
+            self.assertIsNot(resumed.login, lab.login)
+            lab.login = resumed.login
+            self.assertFalse(sent)
         self.assertEqual(db.execute("""
             SELECT last_step >= 0, (SELECT count(*) FROM tankei.device_sessions),
                    (SELECT count(*) FROM tankei.device_challenges)

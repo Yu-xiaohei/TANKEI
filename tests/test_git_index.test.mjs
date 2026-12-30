@@ -52,6 +52,15 @@ test('独立被控端只放行源码与工程文件', t => {
 const zero = '0'.repeat(40);
 const update = (oid, ref='work', previous=zero) => `refs/heads/${ref} ${oid} refs/heads/${ref} ${previous}\n`;
 
+test('隔离身份密封文件在源码目录也不进入索引或历史', t => {
+  const repo = fixture(t);
+  const path = 'tests/owner.sealed';
+  assert.deepEqual(repo.ignored(['tests/fixture.key', path]), ['tests/fixture.key', path]);
+  repo.stage(path);
+  assert.equal(repo.run().status, 1);
+  assert.equal(repo.inspect(update(repo.commit())).status, 1);
+});
+
 test('历史检查按所有待推送引用核验，删除工作树中的私有文件不能抹去旧提交', t => {
   const repo = fixture(t);
   repo.stage('README.md');

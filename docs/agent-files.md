@@ -2,6 +2,7 @@
 
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
+| `tests/test_core_device_owner_store.py`、`.agent-tmp/tmp_a11_custody_*/` | A-11 隔离身份密封、并发写入和异常拒绝；登录与浏览器用例复用同类临时目录 | [进程重启复测](../services/core/README.md#隔离身份重启恢复) | 测试长期保留；仅含合成材料的临时目录随夹具销毁，不保存宿主密钥 |
 | `tests/test_core_device_pnvs.py` | A-11 短信角色、临时凭据时效、签名、限发、异常和浏览器共用的 HTTPS 短信替身 | [Core 隔离复测](../services/core/README.md#阿里云号码认证) | 长期保留；无真实收件人或外部请求，临时库和证书用后清除 |
 | `tests/test_pnvs_role_sdk.py` | A-11 可选 STS 客户端的请求转换、策略、域名、超时、拒绝行为及本机预检的输入、取消和输出隔离 | [SDK 离线复测](../services/core/README.md#短信角色预检) | 与 `scripts/pnvs_role.py` 和 `scripts/Check-STS.cmd` 共同保留；使用合成身份，拦截网络调用 |
 | `tests/test_pnvs_trial.py`、`.agent-tmp/tmp_pnvs_trial_*/` | A-11 发送前核对、确认、中断与重开；每个用例单独的合成配置和占用记录 | [单次短信联测](../services/core/README.md#单次短信联测)中的离线命令，临时目录使用与入口一致的固定文件名 | 测试长期保留，临时目录用后清除；不接触实际联测配置或记录 |
@@ -10,21 +11,21 @@
 | `tests/test_device_lab_build.test.mjs` | A-11 实验包联网、相机权限、独立包名与配对输入隐私 | `node --test tests/test_device_lab_build.test.mjs` | 与被控端构建配置共同保留 |
 | `tests/test_device_lab_emulator.py`、`apps/controlled/src/androidTestLab/java/com/yunobase/tankei/controlled/test_device_https.java`、同目录 `test_device_https_endpoint.java` | A-11 专用模拟器配对表单、拒绝相机与预览、管理页联测、进程间恢复、停止与撤销 | [模拟器与管理页联测](../apps/controlled/README.md#模拟器与管理页联测) | 仪器测试长期保留；只在专用模拟器运行，合成密钥与记录用后清除 |
 | `tests/test_core_device_claim_status.py` | A-11 丢失申请号、等待确认、替换及撤销 | 随 `test_core_device_*.py` 运行 | 隔离库长期回归 |
-| `tests/test_core_cluster_shutdown.py` | PostgreSQL 隔离夹具关闭、超时和启动中断 | 随 `test_core_*.py` 运行，只模拟子进程状态 | 随数据库测试长期保留 |
+| `tests/test_core_cluster_shutdown.py` | PostgreSQL 隔离夹具关闭、超时、启动中断和重启范围 | 随 `test_core_*.py` 运行，只模拟子进程状态 | 随数据库测试长期保留 |
 | `tests/test_core_device_login.py`、`tests/test_core_device_console.py`、`tests/test_core_device_stop_sync.py` | A-11 本人验证、浏览器会话和原申请停止回执 | [Core 复现](../services/core/README.md#复现) | 长期回归；仅用可销毁的本机库与合成身份 |
-| `tests/test_device_console_browser.py`、`tests/test_device_console_web.cjs`、`tests/test_device_console_qr.java` | A-11 Chrome 经内存收件箱或单次模拟短信登录，与 Android 配对码解析器、Core 联测 | [独立复现](../services/core/README.md#本人验证与浏览器联测) | 测试长期保留；临时证书与编译目录随夹具销毁 |
+| `tests/test_device_console_browser.py`、`tests/test_device_console_web.cjs`、`tests/test_device_console_qr.java` | A-11 Chrome 经内存收件箱或恢复身份后的单次模拟短信登录，与 Android 配对码解析器、Core 联测 | [独立复现](../services/core/README.md#本人验证与浏览器联测) | 测试长期保留；临时证书与编译目录随夹具销毁 |
 | `output/playwright/test_a11/test_console_*.png` | A-11 空白登录页、虚构设备状态截图 | 仅本机查看，截图前校验不含输入、二维码、指纹 | 本轮复核后可由下次复测替换，不发布 |
 | `apps/controlled/src/androidTest/java/com/yunobase/tankei/controlled/test_device_binding.java`、`output/playwright/test_a11/test_node_reopen.png` | A-11 二维码、手输、Android Keystore、丢回执及进程和系统重启探针 | [被控端复现](../apps/controlled/README.md#本地复现) | 随被控端保留；模拟器截图仅本机核验 |
 | `tests/test_core_device_enrollment.py`、`tests/test_core_device_lab.py`、`tests/test_core_device_wss.py` | A-11 隔离库、可信绑定、双端获准摘要和回环 TLS 联测 | [Core 说明](../services/core/README.md#a-11-独立模块) | 长期回归；临时库、证书和密钥随测试销毁 |
 | `tests/test_pairing_web.cjs`、`output/playwright/test_a11/test_pairing_*.png` | A-11 配对演练、确认、断线、暂未回执、撤销与布局 | 根目录 `node tests/test_pairing_web.cjs` | 测试随页面保留；合成截图限本地复核，同次验收完毕后可替换 |
-| `tests/test_git_index.test.mjs` | 工程检查：被控端源码范围、强制暂存、历史删除及合并提交中的排除路径 | `node --test tests/test_git_index.test.mjs`，仅在 `.agent-tmp/` 创建合成 Git 仓库并随测试清理 | 随公开工程排除检查保留 |
+| `tests/test_git_index.test.mjs` | 工程检查：被控端源码范围、密封文件、强制暂存、历史删除及合并提交中的排除路径 | `node --test tests/test_git_index.test.mjs`，仅在 `.agent-tmp/` 创建合成 Git 仓库并随测试清理 | 随公开工程排除检查保留 |
 | `apps/controlled/src/androidTest/java/com/yunobase/tankei/controlled/test_controlled_protocol.java` | A-11 被控端原生仪器测试 | [被控端复现](../apps/controlled/README.md#本地复现) | 随独立被控端保留，不作真机联测 |
 | `apps/controller/src/main/java/com/yunobase/tankei/console/DeviceReportClient.java`、`apps/controller/src/androidTest/java/com/yunobase/tankei/console/test_device_summary.java` | A-11 长期测试，Android 端严格连接、心跳、读数帧序列化与原生状态回归；不打开网络 | `gradle --offline --no-daemon --max-workers=2 -Pandroid.aapt2FromMavenOverride=... assembleDebug assembleDebugAndroidTest` 后安装两份 APK，运行 `am instrument -w com.yunobase.tankei.console.alpha.test/com.yunobase.tankei.console.test_device_summary` | 随 A-11 真机接入保留；真实 WSS 接入后继续复用协议测试 |
 | `tests/test_task_receipt.test.mjs` | 长期测试，受理、重复和隔离示例 | `node --test tests/test_task_receipt.test.mjs` | 接收协议变更一起更新；真实测试覆盖后评估替代 |
 | `tests/test_muse_reconcile.test.mjs` | 长期测试，A-09 双聊事件、执行汇总与外部观察离线核对 | `node --test tests/test_muse_reconcile.test.mjs` | 随限时试点日志格式保留；仅合成数据 |
 | `tests/test_muse_clock_web.cjs`、`apps/web/alpha/a09.html`、`apps/web/alpha/a09.js`、`apps/web/alpha/a09.css` | A-09 离线双聊计时页及浏览器回归，记录相对时间，不读聊天、不发送请求 | [操作与复核](quality/a-09-conversations.md#双聊计时)；`node tests/test_muse_clock_web.cjs` | 随双聊联测保留，合成图 `output/playwright/test_muse_clock/test_muse_clock_*.png` 供布局复核，替换前核实归属 |
 | `tests/test_core_startup.py` | 长期测试，配置、角色和版本校验 | [Core 运行说明](../services/core/README.md#复现)，单独跑 `test_core_startup.py` | 随服务启动保护保留 |
-| `tests/test_core_cluster.py` | 长期夹具，创建和停止一次性 PostgreSQL 16 实例 | 仅由隔离联测调用，不接收现有数据目录 | 随数据库测试保留 |
+| `tests/test_core_cluster.py` | 长期夹具，创建、按需重启和停止一次性 PostgreSQL 16 实例 | 仅由隔离联测调用，不接收现有数据目录 | 随数据库测试保留 |
 | `tests/test_core_postgres.py` | 长期测试，实际迁移、权限、回退、重建与 HTTP | 依[复现步骤](../services/core/README.md#复现)跑 `test_core_*.py` | 数据库或启动变化时复测 |
 | `tests/test_core_http.py` | 长期夹具，回环 HTTP、随机测试身份及隔离空库 | 由 Core 联测调用 | 随本地服务测试保留 |
 | `tests/test_core_receipt.py` | 长期测试，接单协议、并发、失败回滚及保护业务记录 | 按 Core 说明跑 `test_core_receipt.py` | 随接单接口保留 |

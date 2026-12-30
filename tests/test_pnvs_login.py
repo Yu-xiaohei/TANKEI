@@ -161,7 +161,8 @@ class LoginTrialTest(TrialFixture):
             if self.action == "withdraw":
                 self.grant.unlink()
             window.consent.insert(0, "SEND")
-            window.submit()
+            # Use Tk's callback boundary so failed reservations also close the window and timer.
+            window.button.invoke()
             if not self.sent:
                 return window.status
             self.assertTrue(self.used.is_file())
@@ -197,6 +198,7 @@ class LoginTrialTest(TrialFixture):
                 self.assertFalse(window.sms.get() or window.totp.get())
             return window.status
         finally:
+            self.addCleanup(self.assertFalse, root.tk.call("after", "info"), "orphaned login timer")
             root.destroy()
 
     def local_delivery(self):

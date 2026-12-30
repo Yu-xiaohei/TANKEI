@@ -2,11 +2,17 @@
 
 import hashlib
 import json
+import multiprocessing
 import secrets
+import tempfile
+import time
 import unittest
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPSConnection
+from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -16,20 +22,109 @@ from argon2 import PasswordHasher
 
 from tankei_core import device_login, device_owner_setup
 from tankei_core.config import Config
-from tankei_core.database import DatabaseError, check_ready
+from tankei_core.database import DatabaseError, MIGRATIONS, check_ready, migrate
 from tankei_core.device_enrollment import DeviceEnrollment
 from tankei_core.device_lab import DeviceLab
 from tankei_core.device_lab_app import create_device_lab_app
 from tankei_core.device_login import DeviceOwnerLogin
 from tankei_core.device_owner_setup import OwnerSetup
+from tankei_core.device_owner_store import OwnerStore
 from tankei_core.device_pnvs import PnvsSms
-from test_core_cluster import HOST, connect
+from test_core_cluster import HOST, ROOT, cluster, connect, restartable_cluster
 from test_core_device_wss import loopback
 from test_core_http import sandbox
 
 
 def digest(text):
     return hashlib.sha256(text.encode("ascii")).digest()
+
+
+def enrollment_code(phone, now):
+    # A phone one step behind during setup, synchronized at login. Avoid the rollover edge.
+    stamp = now()
+    remaining = phone.interval - stamp.timestamp() % phone.interval
+    if remaining < 2:
+        time.sleep(remaining + 0.05)
+        stamp = now()
+    return phone.at(stamp, counter_offset=-1)
+
+
+def _enroll_worker(operator, app, password, directory, key):
+    pending = OwnerSetup(password, password)
+    phone = pyotp.parse_uri(pending.uri())
+    inbox = []
+    owner = pending.confirm(operator, app, enrollment_code(phone, lambda: datetime.now(UTC)),
+                            retain=OwnerStore(directory, key).retain,
+                            deliver=lambda value: inbox.append(value) is None)
+    challenge = owner.login.begin("web", password)
+    return owner.owner_id, challenge, inbox, phone.secret
+
+
+def _reopen_worker(app, owner_id, directory, key, challenge, inbox, code):
+    def no_resend(_):
+        inbox.append(None)
+        return False
+
+    owner = device_owner_setup.resume_owner(app, owner_id, load=OwnerStore(directory, key).load, deliver=no_resend)
+    ticket = owner.login.finish(challenge.key, inbox[0], code, client="web")
+    return ticket, len(inbox)
+
+
+class OwnerResumeSchemaTest(unittest.TestCase):
+    def test_clean_database_restart_preserves_logged_out_session_and_limits(self):
+        with restartable_cluster() as (admin, settings, app, restart):
+            operator = Config.read(settings, migration=True)
+            runtime = Config.read(app, migration=False)
+            migrate(operator, "upgrade", len(MIGRATIONS))
+            prefix = datetime.now().strftime("tmp_a11_custody_%Y%m%d_%H%M%S_")
+            folder = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT / ".agent-tmp", prefix=prefix)))
+            key = secrets.token_bytes(32)
+            owner_id, challenge, inbox, seed = _enroll_worker(
+                operator, runtime, secrets.token_urlsafe(24), folder, key)
+            ticket, deliveries = _reopen_worker(runtime, owner_id, folder, key, challenge, inbox, pyotp.TOTP(seed).now())
+            self.assertIsNotNone(ticket)
+            self.assertEqual(deliveries, 1)
+            owner = device_owner_setup.resume_owner(
+                runtime, owner_id, load=OwnerStore(folder, key).load, deliver=inbox.append)
+            self.assertTrue(owner.login.logout(ticket.key))
+            with connect(admin) as db:
+                before = db.execute("SELECT pg_postmaster_start_time()").fetchone()[0]
+                counters = db.execute("SELECT starts, entries, last_step FROM tankei.device_issuers").fetchall()
+                self.assertEqual(counters[0][0], 1)
+            restart()
+            with connect(admin) as db:
+                self.assertGreater(db.execute("SELECT pg_postmaster_start_time()").fetchone()[0], before)
+                self.assertEqual(db.execute("SELECT starts, entries, last_step FROM tankei.device_issuers").fetchall(),
+                                 counters)
+            restored = device_owner_setup.resume_owner(
+                runtime, owner_id, load=OwnerStore(folder, key).load, deliver=inbox.append)
+            self.assertIsNotNone(restored)
+            self.assertIsNone(restored.login.status(ticket.key, "web"))
+            self.assertEqual(len(inbox), 1)
+
+    def test_upgrade_preserves_legacy_owner_without_enabling_resume(self):
+        with cluster() as (admin, settings, app), connect(admin) as db:
+            operator = Config.read(settings, migration=True)
+            runtime = Config.read(app, migration=False)
+            migrate(operator, "upgrade", 11)
+            owner = db.execute("INSERT INTO tankei.device_owners DEFAULT VALUES RETURNING owner_id").fetchone()[0]
+            issuer = digest(secrets.token_urlsafe(32))
+            db.execute("INSERT INTO tankei.device_issuers(owner_id,digest) VALUES (%s,%s)", (owner, issuer))
+            self.assertGreater(len(MIGRATIONS), 11)
+            migrate(operator, "upgrade", len(MIGRATIONS))
+            self.assertEqual(check_ready(runtime), len(MIGRATIONS))
+            self.assertEqual(db.execute("SELECT owner_id,digest,resume_digest FROM tankei.device_issuers").fetchall(),
+                             [(owner, issuer, None)])
+            with connect(app) as user:
+                self.assertFalse(user.execute("SELECT tankei.can_resume_owner(%s,%s,%s)",
+                                              (owner, issuer, secrets.token_bytes(32))).fetchone()[0])
+                with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                    user.execute("SELECT resume_digest FROM tankei.device_issuers")
+            with self.assertRaises(DatabaseError):
+                migrate(operator, "downgrade", 11)
+            db.execute("REVOKE EXECUTE ON FUNCTION tankei.can_resume_owner(uuid,bytea,bytea) FROM tankei_app")
+            with self.assertRaises(DatabaseError):
+                check_ready(runtime)
 
 
 class FirstOwnerTest(unittest.TestCase):
@@ -69,6 +164,162 @@ class FirstOwnerTest(unittest.TestCase):
                    (SELECT count(*) FROM tankei.device_challenges),
                    (SELECT count(*) FROM tankei.device_sms_permits)
         """).fetchone()
+
+    def store_owner(self, **route):
+        pending, phone = self.create()
+        records = {}
+
+        def retain(record):
+            records[record.owner_id] = record
+            return True
+
+        result = pending.confirm(self.operator, self.app, phone.at(self.now()), retain=retain,
+                                 **(route or {"deliver": self.inbox.append}))
+        self.assertIsNotNone(result)
+        record = records[result.owner_id]
+        self.assertFalse(any(value in repr(record) for value in
+                             (record.authority, phone.secret, self.password, record.password_hash)))
+        return record
+
+    def test_fresh_process_resumes_one_challenge_without_resending_and_honors_logout(self):
+        # The parent supplies a temporary host key and acts as the separate test phone.
+        prefix = datetime.now().strftime("tmp_a11_custody_%Y%m%d_%H%M%S_")
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(dir=ROOT / ".agent-tmp", prefix=prefix)))
+        key = secrets.token_bytes(32)
+        ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(1, mp_context=ctx) as first:
+            owner_id, challenge, inbox, seed = first.submit(
+                _enroll_worker, self.operator, self.app, self.password, directory, key).result(timeout=20)
+        self.assertEqual(self.counts(), (1, 1, 0, 1, 0))
+        code = pyotp.TOTP(seed).now()
+        with ProcessPoolExecutor(1, mp_context=ctx) as second:
+            ticket, deliveries = second.submit(
+                _reopen_worker, self.app, owner_id, directory, key, challenge, inbox, code).result(timeout=20)
+        self.assertEqual(deliveries, 1)
+        self.assertIsNotNone(ticket)
+        self.assertEqual(self.counts(), (1, 1, 1, 0, 0))
+
+        def reopen():
+            return device_owner_setup.resume_owner(self.app, owner_id, load=OwnerStore(directory, key).load,
+                                                   deliver=self.inbox.append).login
+
+        login = reopen()
+        self.assertEqual(login.status(ticket.key, "web")["expires_at"], ticket.expires_at.isoformat())
+        self.assertIsNone(login.finish(challenge.key, inbox[0], code))
+        self.assertIsNone(login.reenter(ticket.key, "web", self.password + "x"))
+        self.assertTrue(login.logout(ticket.key))
+        self.assertIsNone(reopen().status(ticket.key, "web"))
+        self.assertFalse(self.inbox)
+
+    def test_resume_rejects_missing_corrupt_or_unrelated_material_and_never_enrolls(self):
+        record = self.store_owner()
+
+        def resume(load, owner=record.owner_id):
+            return device_owner_setup.resume_owner(self.app, owner, load=load, deliver=self.inbox.append)
+
+        def unavailable(_):
+            raise TimeoutError(self.password)
+
+        self.assertIsNone(resume(unavailable))
+        for other in (None, object(), replace(record, owner_id=uuid4()), replace(record, seed=pyotp.random_base32()),
+                      replace(record, password_hash=PasswordHasher().hash(self.password)),
+                      replace(record, authority=secrets.token_urlsafe(32)), replace(record, seed=None)):
+            self.assertIsNone(resume(lambda _: other))
+        self.assertIsNone(resume(lambda _: record, uuid4()))
+        self.assertIsNotNone(resume({record.owner_id: record}.get))
+        self.assertFalse(self.inbox)
+        self.assertEqual(self.counts(), (1, 1, 0, 0, 0))
+
+    def test_resume_never_unfreezes_or_reactivates_revoked_issuer(self):
+        record = self.store_owner()
+        for statement in ("UPDATE tankei.device_owners SET frozen=true",
+                          "UPDATE tankei.device_issuers SET revoked=true"):
+            self.db.execute("UPDATE tankei.device_owners SET frozen=false")
+            self.db.execute(statement)
+            self.assertIsNone(device_owner_setup.resume_owner(
+                self.app, record.owner_id, load=lambda _: record, deliver=self.inbox.append))
+        self.assertFalse(self.inbox)
+        self.assertEqual(self.counts(), (1, 1, 0, 0, 0))
+
+    def test_resume_requires_the_same_sms_route_and_preserves_exhausted_permit(self):
+        lookups = []
+        route = PnvsSms(phone="13" + str(secrets.randbelow(10**9)).zfill(9),
+                        sign_name="隔离测试", template_code="100001", credentials=lambda: lookups.append(True))
+        record = self.store_owner(pnvs=route)
+        self.db.execute("""INSERT INTO tankei.device_sms_permits(owner_id,route,expires_at)
+                           VALUES (%s,%s,clock_timestamp()+interval '1 hour')""",
+                        (record.owner_id, route.route(record.authority.encode("ascii"))))
+
+        def resume(**kwargs):
+            return device_owner_setup.resume_owner(self.app, record.owner_id, load=lambda _: record, **kwargs)
+
+        self.assertIsNone(resume(deliver=self.inbox.append))
+        self.assertIsNone(resume(pnvs=replace(route, sign_name="其他签名")))
+        self.assertIsNone(resume(pnvs=replace(route, phone="18" + route.phone[2:])))
+        owner = resume(pnvs=route)
+        self.assertIsNotNone(owner)
+        self.assertFalse(lookups or self.inbox)
+        self.assertEqual(self.db.execute("SELECT remaining, last_attempt FROM tankei.device_sms_permits").fetchall(),
+                         [(0, None)])
+        self.assertEqual(self.counts(), (1, 1, 0, 0, 1))
+
+    def test_failed_custody_acknowledgement_rolls_back_and_orphan_is_unusable(self):
+        records = []
+
+        def failed(value):
+            records.append(value)
+            raise TimeoutError(value.seed)
+
+        for retain in (failed, lambda _: False, lambda _: 1):
+            pending, phone = self.create()
+            with self.assertRaises(DatabaseError) as failure:
+                pending.confirm(self.operator, self.app, phone.at(self.now()),
+                                retain=retain, deliver=self.inbox.append)
+            self.assertFalse(phone.secret in str(failure.exception))
+            self.assertIsNone(pending.uri())
+            self.assertEqual(self.counts(), (0, 0, 0, 0, 0))
+        self.assertEqual(len(records), 1)
+        self.assertIsNone(device_owner_setup.resume_owner(
+            self.app, records[0].owner_id, load=lambda _: records[0], deliver=self.inbox.append))
+        self.assertFalse(self.inbox)
+
+    def test_resume_database_must_be_read_only_and_retain_attempt_limits(self):
+        record = self.store_owner()
+        self.db.execute("UPDATE tankei.device_issuers SET starts=3, entries=3")
+        original = device_owner_setup.transaction
+        modes = []
+
+        @contextmanager
+        def observe(*args, **kwargs):
+            with original(*args, **kwargs) as db:
+                modes.append(db.execute("SHOW transaction_read_only").fetchone()[0])
+                yield db
+
+        with patch.object(device_owner_setup, "transaction", observe):
+            owner = device_owner_setup.resume_owner(
+                self.app, record.owner_id, load=lambda _: record, deliver=self.inbox.append)
+        self.assertEqual(modes, ["on"])
+        self.assertIsNotNone(owner)
+        self.assertIsNone(owner.login.begin("web", self.password))
+        self.assertFalse(self.inbox)
+        self.assertEqual(self.db.execute("SELECT starts,entries FROM tankei.device_issuers").fetchone(), (3, 3))
+
+    def test_late_custody_acknowledgement_cannot_commit_or_grant_recovery(self):
+        retained = []
+        with patch.object(device_owner_setup, "monotonic", return_value=100) as clock:
+            pending, phone = self.create()
+
+            def retain(record):
+                clock.return_value = 400
+                retained.append(record)
+                return True
+
+            with self.assertRaises(DatabaseError):
+                pending.confirm(self.operator, self.app, phone.at(self.now()),
+                                retain=retain, deliver=self.inbox.append)
+        self.assertEqual(len(retained), 1)
+        self.assertEqual(self.counts(), (0, 0, 0, 0, 0))
+        self.assertFalse(self.inbox)
 
     def test_initialization_neither_sends_nor_signs_in_and_consumes_the_enrollment_step(self):
         pending, phone = self.create()

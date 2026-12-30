@@ -91,6 +91,7 @@
 **/coverage/
 *.local.*
 *.key
+*.sealed
 *.pem
 *.p12
 *.pfx
