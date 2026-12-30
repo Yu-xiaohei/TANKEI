@@ -26,7 +26,11 @@ async function check(browser) {
   const capture = name => target === '--local' && page.screenshot({path:`${dir}/test_work_web_${name}.png`});
   const $ = sel => page.locator(sel);
   const tab = async name => {
+    // The default tab is already current before its first hashchange rebuilds the filters.
+    const previous = await $('#status option[value="done"]').elementHandle();
     await $(`nav a[href="#${name}"]`).click();
+    await page.waitForFunction(option => !option.isConnected, previous);
+    await previous.dispose();
     await $(`nav a[href="#${name}"][aria-current]`).waitFor();
   };
   const jump = async (parent, id) => {
