@@ -63,7 +63,7 @@ class AndroidProbe:
                 or adb("shell", "getprop", "sys.boot_completed") != "1"):
             raise RuntimeError("Only a booted test_tankei_36 AVD is supported")
         version = adb("shell", "dumpsys", "package", "com.yunobase.tankei.controlled.alpha.lab")
-        if "versionName=v0.1.0.0-alpha010.19.1229" not in version:
+        if "versionName=v0.1.0.0-alpha010.20.1230" not in version:
             raise RuntimeError("Expected the isolated Node Lab package")
 
     def configure(self, port, certificate):

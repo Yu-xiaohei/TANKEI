@@ -101,8 +101,10 @@ final class test_device_binding {
         Endpoint core = new Endpoint();
         try {
             DeviceBinding first = new DeviceBinding(state, alias, stop, core);
+            check(first.localRecord() == DeviceBinding.LocalRecord.EMPTY, "new device not empty");
             rejects(first::reconnect);
             String fingerprint = first.claim(decode(QR));
+            check(first.localRecord() == DeviceBinding.LocalRecord.CLAIM, "pending claim lost");
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             byte[] hash = sha.digest(sha.digest(core.secret.getBytes(StandardCharsets.US_ASCII)));
             StringBuilder expected = new StringBuilder();
@@ -122,6 +124,7 @@ final class test_device_binding {
                 check(core.calls == 1, "bind request count");
             }
             DeviceBinding reopened = new DeviceBinding(state, alias, stop, core);
+            check(reopened.localRecord() == DeviceBinding.LocalRecord.BIND_ATTEMPT, "binding attempt lost");
             rejects(reopened::bind);
             ControlledDeviceReportClient stream = reopened.reconnect();
             check(new JSONObject(stream.connectFrame()).getLong("generation") == 1, "initial generation");
@@ -145,10 +148,16 @@ final class test_device_binding {
             byte[] saved = Files.readAllBytes(state.toPath());
             byte[] broken = Arrays.copyOf(saved, saved.length / 2);
             Files.write(state.toPath(), broken);
+            rejects(replacement::localRecord);
             rejects(replacement::reconnect);
             rejects(active::heartbeatFrame);
+            Files.delete(state.toPath());
+            rejects(replacement::localRecord);
+            rejects(() -> replacement.claim(MANUAL));
             Files.write(state.toPath(), saved);
             keys().deleteEntry(alias);
+            rejects(replacement::localRecord);
+            rejects(() -> replacement.claim(MANUAL));
             rejects(replacement::reconnect);
             check(!keys().containsAlias(alias), "a missing key must not be regenerated on read");
             replacement.discard();
@@ -176,6 +185,7 @@ final class test_device_binding {
             core.pending = true;
             rejects(() -> slot.claim(MANUAL));
             DeviceBinding recovered = new DeviceBinding(path, alias, gate, core);
+            check(recovered.localRecord() == DeviceBinding.LocalRecord.CLAIM, "unanswered claim not retained");
             rejects(() -> recovered.claim(MANUAL));
             check(recovered.review().phase() == DeviceBinding.Phase.PENDING, "lost pending reference");
             String fingerprint = recovered.review().fingerprint();

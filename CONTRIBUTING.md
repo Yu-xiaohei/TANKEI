@@ -63,7 +63,7 @@ APK、截图、私有记录和运行配置留在本地。此授权不含合并�
 | Core 本地进程 | PyPI 直接依赖 FastAPI 0.168.4（MIT）、Uvicorn 0.58.0（BSD-3-Clause）、Psycopg 3.3.10 及 binary 同版（LGPL-3.0-only） | HTTP、ASGI 和 PostgreSQL 访问；[锁文件](services/core/uv.lock)固定依赖，不分发环境。升级或改用源码构建前复测迁移、权限、启动及二进制声明 |
 | A-11 回环测试 | PyPI `websockets` 17.4（BSD-3-Clause，开发依赖）及本机 OpenSSL 3 CLI（Apache-2.0） | 仅测试客户端、Uvicorn Sans-I/O 和临时证书；版本固定在 [Core 锁文件](services/core/uv.lock)，不随 APK 分发。更换前复测 TLS、断流与拒绝路径 |
 | A-11 隔离本人验证及邀请 | PyPI `argon2-cffi` 25.1.0、`PyOTP` 2.12.5（MIT）、`Segno` 1.6.6（BSD-3-Clause） | 验证密码、动态码、服务端生成 QR。锁定所有传递依赖，实验夹具不外发短信、不打包服务环境。更新时复测验证码时效、权限、会话、QR 跨语言互读 |
-| A-11 被控端二维码 | Maven Central `com.google.zxing:core:3.6.0`（Apache-2.0） | 仅二维码识别与合成图测试，无摄像头组件。保留 [来源](apps/controlled/src/main/assets/licenses/ZXing.txt) 和 [许可](apps/controlled/src/main/assets/licenses/Apache-2.0.txt)。升级或改用其他阅读器时重测格式、异常图、双端码一致性和安装兼容性 |
+| A-11 被控端二维码 | Maven Central `com.google.zxing:core:3.6.0`（Apache-2.0） | 依赖仅负责二维码识别与合成图测试。仅 Lab 通过系统 Camera2 取景。保留 [来源](apps/controlled/src/main/assets/licenses/ZXing.txt) 和 [许可](apps/controlled/src/main/assets/licenses/Apache-2.0.txt)。升级或改用其他阅读器时重测格式、异常图、双端码一致性和安装兼容性 |
 | PostgreSQL 16.16 隔离测试工具 | 可使用自备 PostgreSQL 16；本机取自 npm `@embedded-postgres/windows-x64` 16.16.0-beta.19（打包项目 MIT，数据库及所含库各自许可） | 只在本机使用，核对 SHA-512，不运行安装脚本，不随仓库发布；版本变化另验 |
 | 进度页和 Web Alpha 外观图标 | [模板](scripts/board.html)、[界面预览](apps/web/alpha/theme.html)、[原验收页](apps/web/alpha/baseline.html)、[设备状态](apps/web/alpha/status.html)和 [H-01](apps/web/alpha/h01.html) 内嵌 Lucide 0.468.0 的 Sun、Moon、Monitor、RotateCcw、ShieldCheck、Wallet、Copy 等图标，标明 ISC | 保留来源与许可声明；替换时复核图标许可 |
 | TK 标志及动效 V2 | 本人提供的[品牌素材](assets/brand/README.md) | 仅限本项目使用。保留母版，对外分发前另核授权 |

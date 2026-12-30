@@ -1,6 +1,7 @@
 package com.yunobase.tankei.controlled;
 
 import com.google.zxing.BinaryBitmap;
+import com.google.zxing.LuminanceSource;
 import com.google.zxing.RGBLuminanceSource;
 import com.google.zxing.ReaderException;
 import com.google.zxing.common.HybridBinarizer;
@@ -24,9 +25,12 @@ final class PairingCode {
     static String fromPixels(int[] pixels, int width, int height) {
         if (pixels == null || width < 32 || height < 32 || width > 2048 || height > 2048
                 || width * height != pixels.length) throw new IllegalArgumentException("image");
+        return decode(new RGBLuminanceSource(width, height, pixels));
+    }
+
+    static String decode(LuminanceSource source) {
         String payload;
         try {
-            RGBLuminanceSource source = new RGBLuminanceSource(width, height, pixels);
             payload = new QRCodeReader().decode(new BinaryBitmap(new HybridBinarizer(source))).getText();
         } catch (ReaderException invalid) {
             throw new IllegalArgumentException("unreadable QR");

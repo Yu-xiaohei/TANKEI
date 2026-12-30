@@ -37,9 +37,17 @@ final class BindingVault {
         return store;
     }
 
+    boolean occupied() throws IOException {
+        try {
+            return file.getBaseFile().exists() || keys().containsAlias(alias);
+        } catch (GeneralSecurityException failure) {
+            throw new IOException("cannot inspect device key");
+        }
+    }
+
     void initialize() throws IOException {
         try {
-            if (file.getBaseFile().exists() || keys().containsAlias(alias)) {
+            if (occupied()) {
                 throw new IllegalStateException("existing enrollment");
             }
             KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER);

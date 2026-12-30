@@ -1,0 +1,102 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="@dimen/tk_space_xl">
+
+    <TextView
+        android:id="@+id/pair_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:labelFor="@id/invitation"
+        android:text="@string/pair_label"
+        android:textColor="@color/tk_ink"
+        android:textFontWeight="@integer/tk_weight_title"
+        android:textSize="@dimen/tk_size_body" />
+
+    <EditText
+        android:id="@+id/invitation"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/tk_space_sm"
+        android:tag="invitation"
+        android:background="@drawable/pair_field"
+        android:fontFamily="monospace"
+        android:imeOptions="actionDone|flagNoPersonalizedLearning|flagNoExtractUi"
+        android:importantForAutofill="no"
+        android:importantForContentCapture="no"
+        android:inputType="textPassword"
+        android:longClickable="false"
+        android:maxLines="1"
+        android:minHeight="56dp"
+        android:paddingHorizontal="@dimen/tk_space_lg"
+        android:paddingVertical="@dimen/tk_space_md"
+        android:saveEnabled="false"
+        android:textColor="@color/tk_ink"
+        android:textSize="@dimen/tk_size_body" />
+
+    <TextureView
+        android:id="@+id/pair_preview"
+        android:layout_width="match_parent"
+        android:layout_height="208dp"
+        android:contentDescription="@string/pair_camera"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/fingerprint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/tk_space_sm"
+        android:background="@drawable/pair_field"
+        android:fontFamily="monospace"
+        android:importantForAutofill="no"
+        android:importantForContentCapture="no"
+        android:lineSpacingExtra="@dimen/tk_space_xs"
+        android:padding="@dimen/tk_space_lg"
+        android:saveEnabled="false"
+        android:textColor="@color/tk_ink"
+        android:textDirection="ltr"
+        android:textSize="@dimen/tk_size_body"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/pair_note"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/tk_space_sm"
+        android:accessibilityLiveRegion="polite"
+        android:textColor="@color/tk_muted"
+        android:textSize="@dimen/tk_size_label"
+        android:visibility="gone" />
+
+    <Button
+        android:id="@+id/pair_scan"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/tk_space_sm"
+        android:filterTouchesWhenObscured="true"
+        android:minHeight="@dimen/tk_touch"
+        android:text="@string/pair_scan"
+        android:textColor="@color/tk_action_text"
+        android:textSize="@dimen/tk_size_body" />
+
+    <Button
+        android:id="@+id/pairing_action"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/tk_space_sm"
+        android:tag="pairing_action"
+        android:background="@drawable/pair_field"
+        android:backgroundTint="@null"
+        android:elevation="0dp"
+        android:enabled="false"
+        android:filterTouchesWhenObscured="true"
+        android:minHeight="@dimen/tk_touch"
+        android:paddingVertical="@dimen/tk_space_md"
+        android:stateListAnimator="@null"
+        android:text="@string/pair_submit"
+        android:textColor="@color/tk_action_text"
+        android:textFontWeight="@integer/tk_weight_title"
+        android:textSize="@dimen/tk_size_body" />
+</LinearLayout>

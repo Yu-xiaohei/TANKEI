@@ -1,6 +1,7 @@
 package com.yunobase.tankei.controlled;
 
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.os.Bundle;
 import android.view.View;
@@ -9,8 +10,16 @@ import android.widget.Button;
 import android.widget.TextView;
 
 public final class LocalStopActivity extends Activity {
+    interface Panel {
+        void resume();
+        void pause();
+        void stopped();
+        void permission(int request, boolean granted);
+    }
+
     private final LocalStop stop = ControlledApplication.localStop();
     private Button action;
+    private Panel panel;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -21,18 +30,39 @@ public final class LocalStopActivity extends Activity {
         int maxWidth = Math.round(getResources().getDisplayMetrics().density * 560);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
-                    | WindowInsets.Type.displayCutout());
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
             int width = getWindowManager().getCurrentWindowMetrics().getBounds().width();
             int side = Math.max(margin, (width - bars.left - bars.right - maxWidth) / 2);
             view.setPadding(bars.left + side, bars.top, bars.right + side, bars.bottom);
             return insets;
         });
         action = findViewById(R.id.stop_action);
-        action.setOnClickListener(view -> render(stop.stop()));
+        panel = ((ControlledApplication) getApplication()).pairing(this);
+        action.setFilterTouchesWhenObscured(true);
+        action.setOnClickListener(view -> {
+            render(stop.stop());
+            if (panel != null) panel.stopped();
+        });
     }
 
     @Override protected void onResume() {
         super.onResume();
+        render(stop.state());
+        if (panel != null) panel.resume();
+    }
+
+    @Override protected void onPause() {
+        if (panel != null) panel.pause();
+        super.onPause();
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (panel != null) panel.permission(request,
+                results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED);
+    }
+
+    void refreshStop() {
         render(stop.state());
     }
 

@@ -40,8 +40,8 @@ android {
         applicationId = 'com.yunobase.tankei.controlled'
         minSdk = 30
         targetSdk = 35
-        versionCode = 5
-        versionName = 'v0.1.0.0-alpha010.19.1229'
+        versionCode = 6
+        versionName = 'v0.1.0.0-alpha010.20.1230'
         testInstrumentationRunner = deviceLab ? 'com.yunobase.tankei.controlled.test_device_https' :
                 'com.yunobase.tankei.controlled.test_controlled_protocol'
     }

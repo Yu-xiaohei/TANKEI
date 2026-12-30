@@ -17,6 +17,7 @@
             android:paddingVertical="@dimen/tk_space_xl">
 
             <TextView
+                android:id="@+id/node_brand"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -48,10 +49,14 @@
                 android:textSize="@dimen/tk_size_body"
                 android:lineHeight="@dimen/tk_line_body" />
 
+            <FrameLayout
+                android:id="@+id/enrollment"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
             <View style="@style/NodeLine" />
             <LinearLayout style="@style/NodeRow">
                 <TextView style="@style/NodeLabel" android:text="@string/binding_label" />
-                <TextView style="@style/NodeValue" android:text="@string/binding_value" />
+                <TextView android:id="@+id/binding_state" style="@style/NodeValue" android:text="@string/binding_value" />
             </LinearLayout>
             <View style="@style/NodeLine" />
             <LinearLayout style="@style/NodeRow">

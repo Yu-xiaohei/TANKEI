@@ -20,6 +20,7 @@ import java.util.UUID;
 /** One device slot, used off the UI thread. The owner decision belongs only to Core. */
 final class DeviceBinding {
     enum Phase { PENDING, CONFIRMED, BOUND }
+    enum LocalRecord { EMPTY, CLAIM, BIND_ATTEMPT }
     record Claim(UUID pair, Phase phase) {
         @Override public String toString() { return "Claim[" + phase + "]"; }
     }
@@ -59,6 +60,13 @@ final class DeviceBinding {
         this.vault = new BindingVault(path, alias);
         this.stop = stop;
         this.endpoint = endpoint;
+    }
+
+    LocalRecord localRecord() throws IOException {
+        synchronized (WRITER) {
+            if (!vault.occupied()) return LocalRecord.EMPTY;
+            return load().attempted ? LocalRecord.BIND_ATTEMPT : LocalRecord.CLAIM;
+        }
     }
 
     String claim(String code) throws IOException {

@@ -31,8 +31,9 @@ import javax.net.ssl.TrustManagerFactory;
 final class test_device_https_endpoint implements DeviceBinding.Endpoint, DeviceBinding.StopEndpoint {
     private final int port;
     private final SSLSocketFactory sockets;
-    boolean dropClaimReply;
-    boolean dropStopReply;
+    volatile boolean dropClaimReply;
+    volatile boolean dropBindReply;
+    volatile boolean dropStopReply;
 
     test_device_https_endpoint(int port, String certificate) throws Exception {
         if (port < 49152 || port > 65535) throw new IOException("test port");
@@ -157,7 +158,12 @@ final class test_device_https_endpoint implements DeviceBinding.Endpoint, Device
     }
 
     @Override public UUID bind(UUID pair, String device, String secret) throws IOException {
-        return binding("bind", pair, device, secret);
+        UUID confirmed = binding("bind", pair, device, secret);
+        if (dropBindReply) {
+            dropBindReply = false;
+            throw new IOException("lost binding reply");
+        }
+        return confirmed;
     }
 
     @Override public UUID resolve(UUID pair, String device, String secret) throws IOException {

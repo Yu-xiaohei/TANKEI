@@ -1,3 +1,32 @@
 <resources>
     <string name="lab_name" translatable="false">TANKEI Node Lab</string>
+    <string name="pair_title">配对这台设备</string>
+    <string name="pair_detail">提交后，需在主控端核对设备指纹。</string>
+    <string name="pair_offline">未连接测试服务，仅可在本机检查配对码。</string>
+    <string name="pair_label">一次性配对码（8 组，每组 4 位）</string>
+    <string name="pair_invalid">请核对配对码，只能使用字母 A–Z 和数字 2–7。</string>
+    <string name="pair_valid">格式正确，尚未提交</string>
+    <string name="pair_scan">扫描二维码</string>
+    <string name="pair_camera">请将配对二维码放入取景框。</string>
+    <string name="pair_camera_failed">相机不可用，请手动输入配对码。</string>
+    <string name="pair_cancel">取消扫码</string>
+    <string name="pair_submit">提交申请</string>
+    <string name="pair_busy">正在核对</string>
+    <string name="pair_unknown">申请待核实</string>
+    <string name="pair_unknown_detail">已有本机记录。请查回原申请，不要重复提交。</string>
+    <string name="pair_error">暂时无法核实，请检查连接或在主控端核对申请。</string>
+    <string name="pair_pending">等待本人确认</string>
+    <string name="pair_pending_detail">请在主控端逐组核对指纹。不一致时拒绝配对。</string>
+    <string name="pair_fingerprint">本机指纹</string>
+    <string name="pair_review">查回原申请</string>
+    <string name="pair_approved">本人已确认</string>
+    <string name="pair_approved_detail">尚未绑定，完成后仍不授予执行权限。</string>
+    <string name="pair_bind">完成绑定</string>
+    <string name="pair_bound">已绑定</string>
+    <string name="pair_bound_detail">尚未连接上报服务。</string>
+    <string name="pair_check_stop">核对急停状态</string>
+    <string name="pair_stop_detail">本机已有绑定记录。请先核对急停状态。</string>
+    <string name="pair_check_receipt">核对急停回执</string>
+    <string name="pair_receipt_confirmed">已确认</string>
+    <string name="pair_unverified">待核实</string>
 </resources>

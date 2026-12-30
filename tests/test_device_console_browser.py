@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Timer
+from threading import Event, Timer
 
 from websockets.sync.client import connect
 
@@ -45,7 +45,16 @@ class BrowserTest(unittest.TestCase):
         app = create_console(lab.lab, lab.login)
         serial = os.environ.get("TANKEI_TEST_AVD")
         native = AndroidProbe(app, serial) if serial is not None else None
-        port, tls, cert = self.enterContext(loopback(app, share_cert=True, emulator=native is not None))
+        disconnected = Event()
+
+        async def observed(scope, receive, send):
+            try:
+                await app(scope, receive, send)
+            finally:
+                if scope["type"] == "websocket":
+                    disconnected.set()
+
+        port, tls, cert = self.enterContext(loopback(observed, share_cert=True, emulator=native is not None))
         if native:
             native.configure(port, cert)
         env = clean_env() | {"NODE_EXTRA_CA_CERTS": os.fspath(cert)}
@@ -133,6 +142,8 @@ class BrowserTest(unittest.TestCase):
                     reply({})
                 elif action == "disconnect":
                     channel.close()
+                    # The WebSocket close handshake may precede the gateway's disconnect handler.
+                    self.assertTrue(disconnected.wait(5), "gateway did not finish disconnecting")
                     reply({})
                 elif action == "ack":
                     if native:

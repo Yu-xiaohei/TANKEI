@@ -56,7 +56,18 @@ async function run() {
     const visible = id => page.locator('#' + id).waitFor();
     const click = id => page.locator('#' + id).click();
     const field = (id, value) => page.locator('#' + id).fill(value);
-    const state = value => page.locator(`#workspace[data-state="${value}"][aria-busy=false]`).waitFor();
+    const state = async value => {
+      try {
+        await page.locator(`#workspace[data-state="${value}"][aria-busy=false]`).waitFor();
+      } catch (failure) {
+        const workspace = page.locator('#workspace');
+        const actual = await workspace.getAttribute('data-state', {timeout: 1000}).catch(() => null);
+        const known = ['empty', 'issued', 'pending', 'unknown', 'confirmed', 'bound', 'connecting',
+          'online', 'stale', 'disconnected', 'stop_requested', 'stopped', 'revoked', 'expired'];
+        console.error(`Console: expected ${value}, saw ${known.includes(actual) ? actual : 'unavailable'}`);
+        throw failure;
+      }
+    };
     const fits = async () => {
       for (const [width, height] of [[320, 680], [390, 840], [1280, 850]]) {
         await page.setViewportSize({width, height});
