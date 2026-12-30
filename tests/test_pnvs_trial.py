@@ -57,7 +57,7 @@ class SmsTrialTest(unittest.TestCase):
         return [self.sign, "100001", "0.06", self.phone, self.phone, self.password,
                 self.password, self.role, self.key_id, self.secret, "SEND"]
 
-    def invoke(self, values, expected, *, interactive=True, args=("--trial",)):
+    def invoke(self, values, expected, *, interactive=True, args=("--trial",), hint=None):
         with (patch.object(sys, "argv", ["pnvs_trial.py", *args]),
               patch.object(sys, "stdin", io.StringIO()) as stdin,
               patch.object(sys, "stdout", io.StringIO()) as stdout,
@@ -67,6 +67,8 @@ class SmsTrialTest(unittest.TestCase):
                 stream.isatty = lambda: interactive
             code = trial.main()
         self.assertEqual(stdout.getvalue().strip().splitlines()[-1], expected)
+        if hint:
+            self.assertIn(hint, stdout.getvalue())
         self.assertEqual(code == 0, expected == "SMS_ACCEPTED")
         self.assertEqual(stderr.getvalue(), "")
         visible = stdout.getvalue() + str(prompt.call_args_list)
@@ -127,6 +129,20 @@ class SmsTrialTest(unittest.TestCase):
         self.api.side_effect = TimeoutError(self.secret)
         self.invoke(self.inputs(), "STS_IDENTITY")
         self.assertEqual(self.api.call_count, 1)
+        self.transport.assert_not_called()
+        self.assertFalse(self.marker.exists())
+
+    def test_role_pin_uses_the_arn_suffix_not_the_console_display_name(self):
+        self.role = self.role.lower()
+        self.assertEqual(self.invoke(self.inputs()[:8], "STS_INPUT_ARN", hint="本机指定角色"), 8)
+        self.assertEqual(self.invoke(self.inputs()[:7] + ["invalid"], "STS_INPUT_ARN", hint="完整角色 ARN"), 8)
+        self.api.assert_not_called()
+        self.assertFalse(self.marker.exists())
+
+        self.policy["role"] = self.role.rsplit("/", 1)[-1]
+        self.profile.write_text(json.dumps(self.policy), encoding="utf-8")
+        self.assertEqual(self.invoke(self.inputs()[:-1] + [""], "SMS_CANCELLED"), 11)
+        self.assertEqual(self.api.call_args.args[1].query["RoleArn"], self.role)
         self.transport.assert_not_called()
         self.assertFalse(self.marker.exists())
 

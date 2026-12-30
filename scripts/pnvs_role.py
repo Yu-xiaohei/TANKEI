@@ -77,9 +77,11 @@ def read_sms_role(expected_role: str | None = None) -> tuple[AliyunSts | None, s
         # Ignore horizontal copy padding only, never join lines or rewrite credentials.
         padding = " \t\u00a0\u3000"
         role = getpass.getpass("1/3 完整角色 ARN (acs:ram::...:role/...): ").strip(padding)
-        if (sms_role_account(role) is None
-                or (expected_role is not None and role.rsplit("/", 1)[-1] != expected_role)):
+        if sms_role_account(role) is None:
             print("第 1 项无效。请复制专用角色详情中的完整角色 ARN，不要填角色名、角色 ID 或用户 ARN。")
+            return None, "STS_INPUT_ARN"
+        if expected_role is not None and role.rsplit("/", 1)[-1] != expected_role:
+            print("第 1 项 ARN 格式正确，但与本机指定角色不一致。请核对联测配置与 ARN 中 role/ 后的名称及大小写，不要改写 ARN。")
             return None, "STS_INPUT_ARN"
         key_id = getpass.getpass("2/3 RAM 子用户 AccessKey ID: ").strip(padding)
         if not re.fullmatch(r"[A-Za-z0-9]+", key_id):

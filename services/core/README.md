@@ -183,7 +183,7 @@ uv run --locked --inexact --offline --with alibabacloud-sts20150401==1.2.0 --wit
 
 | 状态 | 下一步 |
 |---|---|
-| `STS_INPUT_ARN` | 第 1 项：用角色详情中的完整 ARN，不能是角色 ID、用户名或用户 ARN |
+| `STS_INPUT_ARN` | 第 1 项：格式错误时从角色详情复制完整 ARN。若提示与本机指定角色不一致，按下节核对联测配置，不要改写 ARN |
 | `STS_INPUT_ID` | 第 2 项：只粘贴被授权子用户的 AccessKey ID，不是用户 ID 或账号名 |
 | `STS_INPUT_SECRET` | 第 3 项：只使用与上一项配套的原始 AccessKey Secret，不使用遮盖值。找不到原值就停止，不要发截图 |
 | `STS_CANCELLED` / `STS_SETUP` | 已取消或运行条件不符。核对是否在交互式终端运行 |
@@ -194,6 +194,8 @@ uv run --locked --inexact --offline --with alibabacloud-sts20150401==1.2.0 --wit
 ### 单次短信联测
 
 `010.26` 的 [Windows 入口](../../scripts/Trial-SMS.cmd)是独立的本人操作工具，区别于上面的纯身份预检。**最后确认会实际发起一次可能计费的请求。** 默认不启用，公开仓库不含本机限制文件，不要用测试夹具生成真实配置。不会开放 Web 接口、要求输入收到的验证码、签发会话或连接设备。
+
+**角色核对。** 预检不读取联测配置，联测另要求本机 `role` 与已批准的专用角色 ARN 中 `:role/` 后的名称逐字一致。以 ARN 中的大小写为准，不按控制台显示名推断。`010.27` 起，格式错误和指定角色不一致分别提示；两者都在读取密钥前停止。若不一致，先核对配置来源，不改云权限或换用其他角色。
 
 **离线回归。** 仅运行以下命令，不运行联测入口。在 `services/core/` 使用上面的依赖、回环测试所需的 OpenSSL 和本机 PostgreSQL 16。测试使用合成身份、本机 HTTPS 和独立临时目录。
 
