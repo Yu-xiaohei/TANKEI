@@ -98,12 +98,15 @@ def open_owner(app: Config, expected: Receipt, slot: OwnerSlot, *, deliver=None,
 
 
 def open_host_owner(app: Config, expected: Receipt, directory: Path, *,
-                    deliver=None, pnvs=None) -> RegisteredOwner | None:
+                    deliver=None, pnvs=None, system_unit: str | None = None) -> RegisteredOwner | None:
     """Single runtime credential from the service manager; never scan other generations."""
     if type(expected) is not Receipt or not expected.credential.startswith("tankei-owner-"):
         return None
     try:
-        key, = load_owner_keys(expected.credential)
+        if system_unit is None:
+            key, = load_owner_keys(expected.credential)
+        else:
+            key, = load_owner_keys(expected.credential, system_unit=system_unit)
         slot = OwnerSlot(directory, key)
     except (OSError, ValueError, RuntimeError):
         return None

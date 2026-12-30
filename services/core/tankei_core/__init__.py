@@ -22,9 +22,8 @@ MODULE_VERSIONS = {
     "device_login": "v0.1.0.0-alpha010.28.1230",
     "device_owner_setup": "v0.1.0.0-alpha010.31.1230",
     "device_resume_schema": "v0.1.0.0-alpha010.31.1230",
-    **dict.fromkeys((
-        "device_owner_store", "device_owner_keys", "device_owner_custody",
-    ), "v0.1.0.0-alpha010.32.1231"),
+    "device_owner_store": "v0.1.0.0-alpha010.32.1231",
+    **dict.fromkeys(("device_owner_keys", "device_owner_custody"), "v0.1.0.0-alpha010.33.1231"),
     "muse_resume": "v0.1.0.0-alpha011.1.1226",
 }
 VERSION = MODULE_VERSIONS["muse_resume"]

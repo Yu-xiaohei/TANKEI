@@ -146,6 +146,21 @@ class OwnerCustodyTest(unittest.TestCase):
             self.assertIsNone(custody.open_host_owner(self.app, receipt, self.live.directory, deliver=self.deliver))
         self.assertFalse(self.inbox)
 
+    def test_system_unit_is_explicit_and_denial_never_falls_back(self):
+        self.register()
+        unit = "test-tankei-system.service"
+        with patch.object(custody, "load_owner_keys", return_value=(self.live.key,)) as provider:
+            opened = custody.open_host_owner(self.app, self.active, self.live.directory,
+                                             deliver=self.deliver, system_unit=unit)
+            self.assertIsNotNone(opened)
+            provider.assert_called_once_with(self.live.key.name, system_unit=unit)
+        with patch.object(custody, "load_owner_keys", side_effect=ValueError) as denied:
+            self.assertIsNone(custody.open_host_owner(self.app, self.active, self.live.directory,
+                                                      deliver=self.deliver, system_unit=unit))
+            denied.assert_called_once_with(self.live.key.name, system_unit=unit)
+        self.assertEqual(self.counts()[-2:], (0, 0))
+        self.assertFalse(self.inbox)
+
     def test_distinct_keys_private_empty_slots_and_exact_pins_are_mandatory(self):
         self.register()
         old, = self.cold.directory.iterdir()
