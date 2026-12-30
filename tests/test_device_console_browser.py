@@ -165,8 +165,9 @@ class BrowserTest(unittest.TestCase):
                                        "claim", "compare", "bind", *tail])
         finally:
             timeout.cancel()
-            if process.poll() is None:
+            # Closing the pipe lets Playwright run browser.close() even when a device step fails.
+            try:
+                process.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
                 process.kill()
-            process.wait(timeout=10)
-            process.stdin.close()
-            process.stdout.close()
+                process.communicate(timeout=10)

@@ -5,7 +5,11 @@ const { mkdirSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { chromium } = require('playwright');
 const lines = require('node:readline').createInterface({ input: process.stdin })[Symbol.asyncIterator]();
-const receive = async () => JSON.parse((await lines.next()).value);
+const receive = async () => {
+  const { done, value } = await lines.next();
+  if (done) throw new DOMException('Test driver disconnected', 'AbortError');
+  return JSON.parse(value);
+};
 async function step(action, data = {}) {
   process.stdout.write(JSON.stringify({ action, ...data }) + '\n');
   return receive();
