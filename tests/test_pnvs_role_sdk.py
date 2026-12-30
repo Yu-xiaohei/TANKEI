@@ -103,7 +103,7 @@ class RoleSdkTest(unittest.TestCase):
         self.assertIs(options["ignoreSSL"], False)
         self.assertIs(options["retryOptions"].retryable, False)
 
-    def run_check(self, inputs, expected, *, interactive=True, args=("--check",)):
+    def run_check(self, inputs, expected, *, interactive=True, args=("--check",), hint=None):
         with (patch.object(sys, "argv", ["pnvs_role.py", *args]),
               patch.object(sys, "stdin", io.StringIO()) as stdin,
               patch.object(sys, "stdout", io.StringIO()) as stdout,
@@ -116,6 +116,8 @@ class RoleSdkTest(unittest.TestCase):
         output = stdout.getvalue()
         self.assertEqual(output.strip().splitlines()[-1], expected)
         self.assertEqual(stderr.getvalue(), "")
+        if hint:
+            self.assertIn(hint, output)
         for value in (self.account, self.role, self.provider.access_key_id,
                       self.provider.access_key_secret, *self.fields.values()):
             self.assertNotIn(value, output + str(prompt.call_args_list))
@@ -144,15 +146,39 @@ class RoleSdkTest(unittest.TestCase):
                 self.assertEqual(self.run_check([], "STS_SETUP"), 0)
         self.transport.assert_not_called()
 
+    def test_console_accepts_mixed_case_role_and_preserves_spelling(self):
+        self.role = self.role.replace("tankei.sms-lab", "Example.Role-01")
+        with patch.object(Client, "call_api", side_effect=self.respond) as api:
+            self.assertEqual(self.run_check(self.inputs(), "STS_OK"), 3)
+        self.assertEqual(api.call_args.args[1].query["RoleArn"], self.role)
+
+    def test_console_ignores_only_outer_horizontal_padding(self):
+        fields = [f" \t{value}\u3000" for value in self.inputs()]
+        with (patch.object(Client, "call_api", side_effect=self.respond) as api,
+              patch.object(StaticAKCredentialsProvider, "__init__", autospec=True,
+                           side_effect=StaticAKCredentialsProvider.__init__) as provider):
+            self.assertEqual(self.run_check(fields, "STS_OK"), 3)
+        self.assertEqual(api.call_args.args[1].query["RoleArn"], self.role)
+        self.assertEqual(provider.call_args.kwargs, {"access_key_id": self.provider.access_key_id,
+                                                     "access_key_secret": self.provider.access_key_secret})
+
     def test_console_refuses_empty_fields_and_does_not_fall_back_to_the_environment(self):
         with patch.object(pnvs_role, "StaticAKCredentialsProvider") as provider:
-            for index in range(3):
-                for bad in ("", "  ", "invalid\nfield"):
+            for index, status in enumerate(("STS_INPUT_ARN", "STS_INPUT_ID", "STS_INPUT_SECRET")):
+                for bad in ("", "  ", "\x16", "invalid\nfield", "two fields", self.inputs()[index] + "\r"):
                     data = self.inputs()
                     data[index] = bad
-                    self.assertEqual(self.run_check(data, "STS_INPUT"), index + 1)
-            self.assertEqual(self.run_check([self.role.replace(":role/", ":user/")], "STS_INPUT"), 1)
+                    self.assertEqual(self.run_check(data, status, hint=f"第 {index + 1} 项"), index + 1)
             provider.assert_not_called()
+        self.transport.assert_not_called()
+
+    def test_console_rejects_user_arn_role_name_and_masked_values_before_sending(self):
+        for wrong in (self.role.replace(":role/", ":user/"), "Example-Role", self.role + "/session",
+                      self.role.replace("tankei", "\u212aey"), self.role + "*"):
+            self.assertEqual(self.run_check([wrong], "STS_INPUT_ARN", hint="完整角色 ARN"), 1)
+        self.assertEqual(self.run_check([self.role, "AK****"], "STS_INPUT_ID", hint="AccessKey ID"), 2)
+        self.assertEqual(self.run_check(self.inputs()[:2] + ["********"], "STS_INPUT_SECRET",
+                                        hint="AccessKey Secret"), 3)
         self.transport.assert_not_called()
 
     def test_console_cancellation_and_unsafe_echo_never_send(self):

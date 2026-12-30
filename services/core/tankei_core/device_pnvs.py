@@ -29,7 +29,7 @@ _SMS_POLICY = json.dumps({
 def sms_role_account(role_arn: str) -> str | None:
     if type(role_arn) is not str:
         return None
-    role = re.fullmatch(r"acs:ram::([0-9]+):role/[a-z0-9.-]{1,64}", role_arn)
+    role = re.fullmatch(r"acs:ram::([0-9]+):role/[A-Za-z0-9.-]{1,64}", role_arn)
     return role[1] if role else None
 
 

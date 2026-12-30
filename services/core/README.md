@@ -161,7 +161,7 @@ Core 每次取用宿主提供的凭据，在扣减发送次数前拒绝过期或
 
 `010.23` 的[独立宿主适配](../../scripts/pnvs_role.py)不随 Core 启动。仅在受控宿主已从安全存储显式配置 RAM 用户的 `StaticAKCredentialsProvider` 时，由宿主调用 `prepare_sms_role(provider, role_arn)`。宿主不得省略任一凭据字段或依赖环境变量。入口拒绝通用凭据客户端、长期密钥字符串和 SDK 调试模式。不要在登录请求内重复换取。函数会调用云端 STS，**下方离线测试除外**。
 
-1. 由运维侧核对专用角色的规范 ARN（角色名小写）和信任关系。用户仅需要对指定角色的 `sts:AssumeRole`，角色仅需要 `dypns:SendSmsVerifyCode`。按[接口授权信息](https://help.aliyun.com/zh/pnvs/developer-reference/api-dypnsapi-2017-05-25-sendsmsverifycode)，该动作资源为 `*`，不能代替 Core 对收件目标和次数的限制。
+1. 由运维侧核对专用角色的[完整 ARN](https://help.aliyun.com/zh/ram/developer-reference/api-ram-2015-05-01-getrole) 和信任关系，保留角色名的大小写。用户仅需要对指定角色的 `sts:AssumeRole`，角色仅需要 `dypns:SendSmsVerifyCode`。按[接口授权信息](https://help.aliyun.com/zh/pnvs/developer-reference/api-dypnsapi-2017-05-25-sendsmsverifycode)，该动作资源为 `*`，不能代替 Core 对收件目标和次数的限制。
 2. [身份查询](https://help.aliyun.com/zh/ram/developer-reference/api-sts-2015-04-01-getcalleridentity)仅允许同账号 `RAMUser` 进入下一步。[角色扮演](https://help.aliyun.com/zh/ram/developer-reference/api-sts-2015-04-01-assumerole)请求固定会话策略和 900 秒时长。返回的角色和本次随机会话须匹配；剩余时间须大于 30 秒且不超过 930 秒，后者含 30 秒时钟容差。
 3. 失败返回 `None`，保持短信关闭；成功仅得到内存中的 `AliyunSts`，由宿主交给 `PnvsSms.credentials`。获取凭据不批准发送、不保证实际权限有效，也不代表用户已收到短信。禁止打印请求、返回体或凭据。
 
@@ -173,10 +173,20 @@ uv run --locked --inexact --offline --with alibabacloud-sts20150401==1.2.0 --wit
 
 ### 本机 STS 验证
 
-`010.24`：仅由本人在可信的 Windows 电脑上运行。先完成上面的离线复测，确保 `uv` 可使用已缓存的依赖。关闭共享、录屏和终端记录，双击 [Check-STS.cmd](../../scripts/Check-STS.cmd)。不要将任何输入写在命令行、环境变量、配置文件、截图或聊天里。
+`010.25`：仅由本人在可信的 Windows 电脑上运行。先完成上面的离线复测，确保 `uv` 可使用已缓存的依赖。关闭共享、录屏和终端记录，双击 [Check-STS.cmd](../../scripts/Check-STS.cmd)。不要将任何输入写在命令行、环境变量、配置文件、截图或聊天里。
 
-1. 从 RAM 角色详情复制完整角色 ARN（含 `:role/`，不是用户 ARN），在窗口中输入后按回车。
+1. 在 RAM 角色详情中，使用 **ARN** 旁的复制按钮，粘贴整行 `acs:ram::<账号ID>:role/<角色名>` 后按回车。不要手拼、改大小写或只填角色名。
 2. 从安全保管处依次输入该角色信任的 **RAM 子用户** 的 AccessKey ID 和 AccessKey Secret，各按一次回车。不要使用主账号。三项均不回显，缺少材料可按 `Ctrl+C` 取消。
 3. **第三次回车将请求云端 STS。** `--offline` 只限制 `uv` 准备依赖，不限制身份验证联网。先查调用身份，同账号 RAM 用户通过后才尝试换取 15 分钟的受限角色。程序不保存凭据、不启动登录服务、不发送短信。
 
-只反馈最后一行 `STS_` 状态，不转发终端原文。`STS_OK` 仅表示本次身份与角色验证成功，不证明短信可发、送达或收费。`STS_INPUT` 表示输入格式不符，`STS_CANCELLED` 表示已取消，`STS_SETUP` 表示运行条件不符。`STS_IDENTITY` 表示身份查询或同账号检查未通过，`STS_ROLE` 表示角色换取或响应检查未通过；这两种也可能是网络问题，不能仅据此扩大权限。没有状态码时仅反馈“未显示状态码”。
+只反馈最后一行 `STS_` 状态，不转发终端原文。`STS_OK` 仅表示本次身份与角色验证成功，不证明短信可发、送达或收费。没有状态码时仅反馈“未显示状态码”。
+
+| 状态 | 下一步 |
+|---|---|
+| `STS_INPUT_ARN` | 第 1 项：用角色详情中的完整 ARN，不能是角色 ID、用户名或用户 ARN |
+| `STS_INPUT_ID` | 第 2 项：只粘贴被授权子用户的 AccessKey ID，不是用户 ID 或账号名 |
+| `STS_INPUT_SECRET` | 第 3 项：只使用与上一项配套的原始 AccessKey Secret，不使用遮盖值。找不到原值就停止，不要发截图 |
+| `STS_CANCELLED` / `STS_SETUP` | 已取消或运行条件不符。核对是否在交互式终端运行 |
+| `STS_IDENTITY` / `STS_ROLE` | 身份查询或同账号检查、角色换取或响应检查未通过。也可能是网络问题，不能仅据此扩大权限 |
+
+前三种均在联网前退出。输入不会回显；粘贴不生效时用终端菜单的「粘贴」，每次只粘贴一项。旧版的 `STS_INPUT` 无法区分字段，请关闭旧窗口后重新运行当前脚本。

@@ -20,7 +20,7 @@ MODULE_VERSIONS = {
     **dict.fromkeys((
         "device_login", "device_pnvs_schema",
     ), "v0.1.0.0-alpha010.21.1230"),
-    "device_pnvs": "v0.1.0.0-alpha010.24.1230",
+    "device_pnvs": "v0.1.0.0-alpha010.25.1230",
     "muse_resume": "v0.1.0.0-alpha011.1.1226",
 }
 VERSION = MODULE_VERSIONS["muse_resume"]
