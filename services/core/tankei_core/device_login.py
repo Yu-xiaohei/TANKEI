@@ -18,6 +18,16 @@ from .device_pnvs import PnvsSms
 _CODE = re.compile(r"[0-9]{6}")
 
 
+def authenticator_step(authenticator: pyotp.TOTP, code: str, checked_at: datetime) -> int | None:
+    """Match the current or preceding interval, never a future one. Issuance enforces replay limits."""
+    if not _matches(_CODE, code) or checked_at.utcoffset() is None:
+        return None
+    for stamp in (checked_at, checked_at - timedelta(seconds=authenticator.interval)):
+        if authenticator.verify(code, for_time=stamp):
+            return authenticator.timecode(stamp)
+    return None
+
+
 @dataclass(frozen=True)
 class Ticket:
     key: str = field(repr=False)
@@ -92,20 +102,18 @@ class DeviceOwnerLogin:
         with transaction(self._config) as conn:
             attempt = self._exchange(conn, "attempt", digest)
             if (not attempt or (client is not None and client != attempt[0])
-                    or not _matches(_CODE, sms) or not _matches(_CODE, totp)):
+                    or not _matches(_CODE, sms)):
                 return None
             verifier = self._sms_verifier(digest, sms)
             if not hmac.compare_digest(verifier, attempt[3]):
                 return None
-            # Database time only. Allow one previous interval for a step boundary in transit.
-            for stamp in (attempt[2], attempt[2] - timedelta(seconds=30)):
-                if self._authenticator.verify(totp, for_time=stamp):
-                    step = self._authenticator.timecode(stamp)
-                    session = secrets.token_urlsafe(32)
-                    row = self._exchange(conn, "issue", digest, verifier=verifier,
-                                         session=_digest(session), step=step)
-                    return Ticket(session, row[0], row[1]) if row else None
-            return None
+            step = authenticator_step(self._authenticator, totp, attempt[2])
+            if step is None:
+                return None
+            session = secrets.token_urlsafe(32)
+            row = self._exchange(conn, "issue", digest, verifier=verifier,
+                                 session=_digest(session), step=step)
+            return Ticket(session, row[0], row[1]) if row else None
 
     def reenter(self, session, client, password) -> Ticket | None:
         if not _matches(_KEY, session) or not self._valid_request(client, password):

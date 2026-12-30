@@ -5,7 +5,7 @@ import json
 import secrets
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPSConnection
 from unittest.mock import patch
 from uuid import uuid4
@@ -19,6 +19,7 @@ from tankei_core.database import DatabaseError, check_ready
 from tankei_core.device_enrollment import DeviceEnrollment
 from tankei_core.device_lab import DeviceLab
 from tankei_core.device_lab_app import create_device_lab_app
+from tankei_core import device_login
 from tankei_core.device_login import DeviceOwnerLogin
 from test_core_cluster import HOST, connect
 from test_core_device_wss import loopback
@@ -112,6 +113,29 @@ class DeviceLoginTest(unittest.TestCase):
                         (2**40, self.owner))
         self.assertIsNone(self.login.finish(challenge, sms, self.otp()))
         self.assertEqual(self.count(), 0)
+
+    def test_authenticator_checks_current_then_previous_but_not_future_steps(self):
+        now = datetime(2026, 12, 30, 10, 0, tzinfo=UTC)
+        step = self.authenticator.timecode(now)
+        codes = [self.authenticator.at(now, counter_offset=i) for i in (-2, -1, 0, 1)]
+        while len(set(codes)) != len(codes):
+            now += timedelta(minutes=2)
+            step = self.authenticator.timecode(now)
+            codes = [self.authenticator.at(now, counter_offset=i) for i in (-2, -1, 0, 1)]
+        for code, expected in zip(codes, (None, step - 1, step, None), strict=True):
+            self.assertEqual(device_login.authenticator_step(self.authenticator, code, now), expected)
+        for invalid in (None, 123456, "", "１２３４５６", codes[2] + "\n"):
+            self.assertIsNone(device_login.authenticator_step(self.authenticator, invalid, now))
+        self.assertIsNone(device_login.authenticator_step(self.authenticator, codes[2], now.replace(tzinfo=None)))
+
+    def test_independent_app_code_cannot_issue_twice_across_clients(self):
+        phone = pyotp.parse_uri(self.authenticator.provisioning_uri("temporary", issuer_name="TANKEI Lab"))
+        web, web_sms = self.begin("web")
+        app, app_sms = self.begin("app")
+        code = phone.at(self.db.execute("SELECT clock_timestamp()").fetchone()[0])
+        self.assertIsNotNone(self.login.finish(web, web_sms, code, client="web"))
+        self.assertIsNone(self.rebuild().finish(app, app_sms, code, client="app"))
+        self.assertEqual(self.count(), 1)
 
     def test_wrong_password_unknown_issuer_and_failed_delivery_issue_no_session(self):
         self.assertIsNone(self.login.begin("web", secrets.token_urlsafe(20)))

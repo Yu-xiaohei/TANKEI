@@ -213,3 +213,15 @@ uv run --no-env-file --locked --inexact --offline --with alibabacloud-sts2015040
 4. `SMS_ACCEPTED` 表示接口受理，另核对本人收件及账单。`SMS_UNKNOWN`、`SMS_LOCKED`、确认后中断或无状态码均不得补发，先查号码认证服务的发送记录。只反馈状态、是否收到、费用是否符合预期，不提供验证码、手机号或凭据。`SMS_SIGN`、`SMS_TEMPLATE`、`SMS_COST`、`SMS_PHONE`、`SMS_PASSWORD` 表示输入不合要求；`STS_` 见上节，`SMS_SETUP` 表示准备未完成，`SMS_CANCELLED` 表示已取消。
 
 **边界。** 本机独占记录先于数据库许可创建，使用固定路径，跨窗口、进程重启和临时库清理保留。仅记录已占用，不证明请求已发出。不要删除、恢复旧副本或更换工作区重复测试。数据库仅保留目标与挑战的校验值，Core 验证临时口令后先扣减许可再提交，禁止自动重试。停止使用时退出入口，保留占用记录。
+
+## 本机验证器自检
+
+`010.28` 的 [Windows 入口](../../scripts/Check-TOTP.cmd)只核对独立验证器兼容性。需要已准备好的 Core 环境、`uv` 和带 Tk 的 Python；不用账号、数据库、短信或云端凭据。启动时只用本机缓存，不开监听端口。二维码和输入仅在本机窗口处理，不导出到文件或剪贴板。
+
+1. 停止共享屏幕后双击 `Check-TOTP.cmd`。用验证器添加当前窗口的 `TANKEI Lab / Test-……` **临时**条目，不替换已有条目。若不希望临时条目同步，使用本地离线验证器。
+2. 在电脑自检窗口输入该临时条目的 6 位动态码，点击「核对」。不要用短信验证码、其他账号的动态码或任何已有密钥。五分钟到期，最多核对三次，按 Esc 可取消。
+3. 仅反馈终端的 `TOTP_` 状态，不发二维码、动态码或截图。结束后按照终端提示，只删除本次同名临时条目。`TOTP_OK` 表示本机核对匹配；`TOTP_EXPIRED` 已过期，`TOTP_LIMIT` 未匹配达到上限，`TOTP_CANCELLED` 已取消，`TOTP_SETUP` 环境或窗口异常。
+
+自检使用本机时间，与[登录模块](tankei_core/device_login.py)共用当前和上一时段的判断。实际登录只取数据库时间，重复使用由数据库拦截。测试不会持久绑定验证器、登录账号或开通设备权限。
+
+**自动复测。** 在 `services/core/` 使用[浏览器联测](#本人验证与浏览器联测)相同的 `JAVA_HOME`、`TANKEI_TEST_ZXING`，执行 `uv run --no-env-file --locked --inexact --offline python -B -X utf8 -m unittest discover -s ../../tests -p test_device_authenticator.py -v`。隐藏窗口使用合成输入，Java 只从匿名管道取得临时内容。另跑 `test_core_device_login.py` 核对签发与防重用。
