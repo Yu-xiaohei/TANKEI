@@ -14,13 +14,15 @@ import psycopg
 import pyotp
 from argon2 import PasswordHasher
 
+from tankei_core import device_login, device_owner_setup
 from tankei_core.config import Config
 from tankei_core.database import DatabaseError, check_ready
 from tankei_core.device_enrollment import DeviceEnrollment
 from tankei_core.device_lab import DeviceLab
 from tankei_core.device_lab_app import create_device_lab_app
-from tankei_core import device_login
 from tankei_core.device_login import DeviceOwnerLogin
+from tankei_core.device_owner_setup import OwnerSetup
+from tankei_core.device_pnvs import PnvsSms
 from test_core_cluster import HOST, connect
 from test_core_device_wss import loopback
 from test_core_http import sandbox
@@ -28,6 +30,165 @@ from test_core_http import sandbox
 
 def digest(text):
     return hashlib.sha256(text.encode("ascii")).digest()
+
+
+class FirstOwnerTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.db, app, cls.operator = cls.enterClassContext(sandbox())
+        cls.app = Config.read(app, migration=False)
+
+    def setUp(self):
+        self.password = secrets.token_urlsafe(24)
+        self.inbox = []
+        self.addCleanup(self.db.execute, "TRUNCATE tankei.device_owners CASCADE")
+
+    def create(self):
+        pending = OwnerSetup(self.password, self.password)
+        self.addCleanup(pending.close)
+        phone = pyotp.parse_uri(pending.uri())
+        self.assertEqual(phone.issuer, "TANKEI Lab")
+        self.assertFalse(phone.secret in repr(pending) or self.password in repr(pending))
+        return pending, phone
+
+    def now(self):
+        return self.db.execute("SELECT clock_timestamp()").fetchone()[0]
+
+    def confirm(self, pending, code):
+        def deliver(value):
+            self.inbox.append(value)
+            return True
+
+        return pending.confirm(self.operator, self.app, code, deliver=deliver)
+
+    def counts(self):
+        return self.db.execute("""
+            SELECT (SELECT count(*) FROM tankei.device_owners),
+                   (SELECT count(*) FROM tankei.device_issuers),
+                   (SELECT count(*) FROM tankei.device_sessions),
+                   (SELECT count(*) FROM tankei.device_challenges),
+                   (SELECT count(*) FROM tankei.device_sms_permits)
+        """).fetchone()
+
+    def test_initialization_neither_sends_nor_signs_in_and_consumes_the_enrollment_step(self):
+        pending, phone = self.create()
+        stamp = self.now()
+        code = phone.at(stamp)
+        registered = self.confirm(pending, code)
+        self.assertIsNotNone(registered)
+        self.assertIsNone(pending.uri())
+        self.assertIsNone(self.confirm(pending, code))
+        self.assertFalse(self.inbox)
+        self.assertEqual(self.counts(), (1, 1, 0, 0, 0))
+        self.assertIsNone(registered.sms_route)
+        self.assertFalse(phone.secret in repr(registered) or self.password in repr(registered))
+        step = self.db.execute("SELECT last_step FROM tankei.device_issuers WHERE owner_id=%s",
+                               (registered.owner_id,)).fetchone()[0]
+        self.assertEqual(step, phone.timecode(stamp))
+        self.assertIsNone(registered.login.begin("web", self.password + "x"))
+        self.assertFalse(self.inbox)
+        challenge = registered.login.begin("web", self.password)
+        self.assertIsNotNone(challenge)
+        self.assertIsNone(registered.login.finish(challenge.key, self.inbox[-1], code))
+        self.assertEqual(self.counts(), (1, 1, 0, 1, 0))
+
+    def test_bad_password_confirmation_invalid_code_cancel_and_timeout_never_create_an_owner(self):
+        for value, repeat in (("", ""), ("short", "short"), (" " * 32, " " * 32),
+                              (self.password, self.password + "x"), ("x" * 129, "x" * 129),
+                              (None, None), (self.password, 123)):
+            with self.assertRaises(ValueError):
+                OwnerSetup(value, repeat)
+        pending, phone = self.create()
+        self.assertIsNone(self.confirm(pending, "invalid"))
+        self.assertIsNone(self.confirm(pending, phone.at(self.now())))
+        cancelled, phone = self.create()
+        cancelled.close()
+        self.assertIsNone(self.confirm(cancelled, phone.at(self.now())))
+        with patch.object(device_owner_setup, "monotonic", return_value=100):
+            expired, phone = self.create()
+        with patch.object(device_owner_setup, "monotonic", return_value=400):
+            self.assertIsNone(expired.uri())
+            self.assertIsNone(self.confirm(expired, phone.at(self.now())))
+        self.assertEqual(self.counts(), (0, 0, 0, 0, 0))
+
+    def test_only_the_matching_operator_can_initialize_and_apps_cannot_self_provision(self):
+        pending, phone = self.create()
+        with self.assertRaises(DatabaseError):
+            pending.confirm(self.app, self.app, phone.at(self.now()), deliver=self.inbox.append)
+        self.assertIsNone(pending.uri())
+        pending, phone = self.create()
+        different = Config(self.app.port + 1, self.app.user, self.app.password)
+        with self.assertRaises(DatabaseError):
+            pending.confirm(self.operator, different, phone.at(self.now()), deliver=self.inbox.append)
+        self.assertEqual(self.counts(), (0, 0, 0, 0, 0))
+
+    def test_expiration_after_database_wait_cannot_create_an_identity(self):
+        with patch.object(device_owner_setup, "monotonic", return_value=100) as clock:
+            pending, phone = self.create()
+            original = device_owner_setup.check_ready
+
+            def after_wait(config):
+                result = original(config)
+                clock.return_value = 400
+                return result
+
+            with patch.object(device_owner_setup, "check_ready", after_wait):
+                self.assertIsNone(self.confirm(pending, phone.at(self.now())))
+        self.assertIsNone(pending.uri())
+        self.assertEqual(self.counts(), (0, 0, 0, 0, 0))
+
+    def test_registering_an_sms_route_does_not_grant_delivery_or_read_cloud_credentials(self):
+        pending, phone = self.create()
+        lookups = []
+        route = PnvsSms(phone="13" + str(secrets.randbelow(10**9)).zfill(9),
+                        sign_name="隔离测试", template_code="100001", credentials=lambda: lookups.append(True))
+        registered = pending.confirm(self.operator, self.app, phone.at(self.now()), pnvs=route)
+        self.assertIsNotNone(registered)
+        self.assertEqual(len(registered.sms_route), 32)
+        self.assertFalse(lookups)
+        self.assertEqual(self.counts(), (1, 1, 0, 0, 0))
+
+    def test_rejects_an_unmatched_six_digit_code_and_future_step(self):
+        pending, phone = self.create()
+        stamp = self.now()
+        accepted = {phone.at(stamp, counter_offset=offset) for offset in (-1, 0, 1)}
+        other = next(value for value in ("000000", "100000", "200000", "300000") if value not in accepted)
+        self.assertIsNone(self.confirm(pending, other))
+        pending, phone = self.create()
+        stamp = self.now()
+        accepted = {phone.at(stamp, counter_offset=offset) for offset in (-1, 0, 1)}
+        future = next(code for offset in range(2, 8)
+                      if (code := phone.at(stamp, counter_offset=offset)) not in accepted)
+        self.assertIsNone(self.confirm(pending, future))
+        self.assertEqual(self.counts(), (0, 0, 0, 0, 0))
+
+    def test_concurrent_setups_cannot_replace_an_existing_even_frozen_owner(self):
+        candidates = [self.create(), self.create()]
+
+        def submit(pair):
+            pending, phone = pair
+            return self.confirm(pending, phone.at(self.now()))
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            completed = list(executor.map(submit, candidates))
+        self.assertEqual(completed.count(None), 1)
+        self.assertEqual(self.counts(), (1, 1, 0, 0, 0))
+        owner = next(item.owner_id for item in completed if item)
+        self.db.execute("UPDATE tankei.device_owners SET frozen=true")
+        self.assertIsNone(submit(self.create()))
+        self.assertEqual(self.db.execute("SELECT owner_id, frozen FROM tankei.device_owners").fetchall(),
+                         [(owner, True)])
+
+    def test_issuer_write_failure_rolls_back_owner_and_invalidates_the_pending_setup(self):
+        pending, phone = self.create()
+        self.db.execute("ALTER TABLE tankei.device_issuers ADD CONSTRAINT test_deny CHECK (false)")
+        try:
+            with self.assertRaises(DatabaseError):
+                self.confirm(pending, phone.at(self.now()))
+        finally:
+            self.db.execute("ALTER TABLE tankei.device_issuers DROP CONSTRAINT test_deny")
+        self.assertIsNone(pending.uri())
+        self.assertEqual(self.counts(), (0, 0, 0, 0, 0))
 
 
 class DeviceLoginTest(unittest.TestCase):

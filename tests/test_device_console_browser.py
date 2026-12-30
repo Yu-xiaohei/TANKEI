@@ -55,8 +55,13 @@ class BrowserTest(unittest.TestCase):
         parser = ROOT / "apps/controlled/src/main/java/com/yunobase/tankei/controlled/PairingCode.java"
         subprocess.run([jdk / "javac", "-cp", jar, "-d", classes, parser,
                         ROOT / "tests/test_device_console_qr.java"], check=True, timeout=20)
-        db, settings, _ = self.enterContext(sandbox())
-        lab = ConsoleFixture(db, settings, pnvs=pnvs)
+        db, settings, operator = self.enterContext(sandbox())
+        lab = ConsoleFixture(db, settings, operator, pnvs=pnvs)
+        self.assertEqual(db.execute("""
+            SELECT last_step >= 0, (SELECT count(*) FROM tankei.device_sessions),
+                   (SELECT count(*) FROM tankei.device_challenges)
+            FROM tankei.device_issuers WHERE owner_id=%s
+        """, (lab.owner,)).fetchone(), (True, 0, 0))
         app = create_console(lab.lab, lab.login)
         native = AndroidProbe(app, serial) if serial is not None else None
         disconnected = Event()

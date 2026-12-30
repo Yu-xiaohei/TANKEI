@@ -3,6 +3,7 @@
 import hashlib
 import json
 import secrets
+import time
 import unittest
 from datetime import UTC, datetime
 from http.client import HTTPSConnection
@@ -10,14 +11,13 @@ from http.cookies import SimpleCookie
 from uuid import UUID, uuid4
 
 import pyotp
-from argon2 import PasswordHasher
 from websockets.sync.client import connect
 
 from tankei_core.config import Config, HOST
 from tankei_core.device_console import create_console
 from tankei_core.device_enrollment import DeviceEnrollment
 from tankei_core.device_lab import DeviceLab
-from tankei_core.device_login import DeviceOwnerLogin
+from tankei_core.device_owner_setup import OwnerSetup
 from tankei_core.server import create_app
 from test_core_device_enrollment import digest
 from test_core_device_lab import handshake
@@ -26,27 +26,35 @@ from test_core_http import sandbox
 
 
 class ConsoleFixture:
-    def __init__(self, db, settings, *, pnvs=None):
+    def __init__(self, db, settings, operator, *, pnvs=None):
         self.db = db
         self.config = Config.read(settings, migration=False)
         self.service = DeviceEnrollment(self.config)
         self.lab = DeviceLab(self.service)
-        self.owner = db.execute("INSERT INTO tankei.device_owners DEFAULT VALUES RETURNING owner_id").fetchone()[0]
-        authority = secrets.token_urlsafe(32)
-        db.execute("INSERT INTO tankei.device_issuers (owner_id,digest) VALUES (%s,%s)",
-                   (self.owner, digest(authority)))
         self.password = secrets.token_urlsafe(25)
-        self.authenticator = pyotp.TOTP(pyotp.random_base32())
         self.sms = None
+        pending = OwnerSetup(self.password, self.password)
+        self.authenticator = pyotp.parse_uri(pending.uri())
+        # Simulate a phone one interval behind during setup, then synchronized at login.
+        # Avoid starting in the final two seconds of that code's acceptance window.
+        stamp = db.execute("SELECT clock_timestamp()").fetchone()[0]
+        interval = self.authenticator.interval
+        remaining = interval - stamp.timestamp() % interval
+        if remaining < 2:
+            time.sleep(remaining + 0.05)
+            stamp = db.execute("SELECT clock_timestamp()").fetchone()[0]
+        code = self.authenticator.at(stamp, counter_offset=-1)
+        registered = pending.confirm(operator, self.config, code, pnvs=pnvs,
+                                     deliver=self._deliver if pnvs is None else None)
+        if registered is None:
+            raise AssertionError("isolated owner setup did not complete")
+        self.owner = registered.owner_id
+        self.login = registered.login
         if pnvs is not None:
             db.execute("""
                 INSERT INTO tankei.device_sms_permits(owner_id, route, remaining, expires_at)
                 VALUES (%s, %s, 1, clock_timestamp() + interval '5 minutes')
-            """, (self.owner, pnvs.route(authority.encode("ascii"))))
-        self.login = DeviceOwnerLogin(self.config, authority=authority,
-                                      password_hash=PasswordHasher().hash(self.password),
-                                      seed=self.authenticator.secret, pnvs=pnvs,
-                                      deliver=self._deliver if pnvs is None else None)
+            """, (self.owner, registered.sms_route))
 
     def _deliver(self, value):
         self.sms = value
@@ -58,12 +66,9 @@ class ConsoleFixture:
 
 
 class ConsoleTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.db, cls.settings, _ = cls.enterClassContext(sandbox())
-
     def setUp(self):
-        self.fixture = ConsoleFixture(self.db, self.settings)
+        self.db, settings, operator = self.enterContext(sandbox())
+        self.fixture = ConsoleFixture(self.db, settings, operator)
         self.app = create_console(self.fixture.lab, self.fixture.login)
         self.port, self.context = self.enterContext(loopback(self.app))
         self.origin = f"https://{HOST}:{self.port}"
@@ -112,6 +117,9 @@ class ConsoleTest(unittest.TestCase):
         self.assertEqual(signed_in["state"], "signed_in")
 
     def test_only_same_origin_owner_actions_and_reviewed_resources_are_served(self):
+        self.assertTrue(self.db.execute(
+            "SELECT last_step >= 0 FROM tankei.device_issuers WHERE owner_id=%s",
+            (self.fixture.owner,)).fetchone()[0], "The test owner must finish authenticator setup first")
         self.assertFalse(any("/console" in r.path for r in create_app(self.fixture.config).routes))
         self.assertIn(b"TANKEI", self.request("/console/"))
         self.assertIn(b"submit", self.request("/console/console.js"))
