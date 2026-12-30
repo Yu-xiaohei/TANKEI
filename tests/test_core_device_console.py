@@ -26,7 +26,7 @@ from test_core_http import sandbox
 
 
 class ConsoleFixture:
-    def __init__(self, db, settings):
+    def __init__(self, db, settings, *, pnvs=None):
         self.db = db
         self.config = Config.read(settings, migration=False)
         self.service = DeviceEnrollment(self.config)
@@ -38,9 +38,15 @@ class ConsoleFixture:
         self.password = secrets.token_urlsafe(25)
         self.authenticator = pyotp.TOTP(pyotp.random_base32())
         self.sms = None
+        if pnvs is not None:
+            db.execute("""
+                INSERT INTO tankei.device_sms_permits(owner_id, route, remaining, expires_at)
+                VALUES (%s, %s, 1, clock_timestamp() + interval '5 minutes')
+            """, (self.owner, pnvs.route(authority.encode("ascii"))))
         self.login = DeviceOwnerLogin(self.config, authority=authority,
                                       password_hash=PasswordHasher().hash(self.password),
-                                      seed=self.authenticator.secret, deliver=self._deliver)
+                                      seed=self.authenticator.secret, pnvs=pnvs,
+                                      deliver=self._deliver if pnvs is None else None)
 
     def _deliver(self, value):
         self.sms = value

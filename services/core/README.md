@@ -140,6 +140,8 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_
 
 上面是未设置 `TANKEI_TEST_AVD` 的默认路径，发送端为 Python。[模拟器路径](../../apps/controlled/README.md#模拟器与管理页联测)改用 Node Lab 独立发起 HTTPS 申请、查证、绑定与停机回执，不发送合成读数。仅此路径由[测试驱动](../../tests/test_device_lab_emulator.py)挂载临时的单次图片传递端点，检查请求来源和本轮仪器进程的持有证明。该端点不在 Core 工厂中，不允许站点或真实服务复用。两种测试串行执行，分别留证。
 
+浏览器套件包含两个独立用例。`test_synthetic_console` 使用内存收件箱，按上述选项选择设备端。`test_pnvs_console` 始终使用 Python 模拟设备和单次短信许可，向本机 HTTPS 替身提交表单。仅从替身取得验证码，并核对收件目标、发送流水及剩余额度。单独复测后者时，在上述命令末尾追加 `-k test_pnvs_console`。
+
 ## 阿里云号码认证
 
 `010.21` 选用号码认证服务（PNVS）的[短信验证码 API](https://help.aliyun.com/zh/pnvs/developer-reference/api-dypnsapi-2017-05-25-sendsmsverifycode)，不走运营商一键登录。**默认未启用。** [登录模块](tankei_core/device_login.py)只能在本机收件箱 `deliver` 与显式注入的 [PnvsSms](tankei_core/device_pnvs.py) 中选一个，不自动切换。常规服务不读取云凭据、不挂载登录入口。
@@ -149,4 +151,8 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_
 3. 只向固定 HTTPS 主机发送一次 `SendSmsVerifyCode`。[ACS3](https://help.aliyun.com/zh/sdk/product-overview/v3-request-structure-and-signature) 签名覆盖实际表单字节，URL 不带参数。不跟随跳转，关闭自动重试和验证码回传。只认 HTTP 200、业务成功、匹配的 `OutId` 和非空 `BizId`；请求失败或结果不明不放行、不自动补发或退还额度。额度是尝试次数，不是运营商账单。
 4. 受理不等于送达或登录。验证码由 Core 校验，不调用云端代验。挑战自创建起五分钟有效；还要校验独立动态口令，冻结或超时不签发会话。
 
-在 `services/core/` 运行 `uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_core_device_pnvs.py -v`。使用合成身份、临时库和本机 HTTPS 替身；不需要云账号、真实号码或短信。实发前须核对服务开通、签名模板、最小发送权限、凭据托管和费用上限，另获本人授权。见[验证记录](../../docs/quality/a-11-pairing.md)。
+**`010.22` 临时凭据。** 宿主通过 `AliyunSts.from_credentials` 传入 [AssumeRole](https://help.aliyun.com/zh/ram/developer-reference/api-sts-2015-04-01-assumerole) 返回的 `Credentials` 字典，含 `AccessKeyId`、`AccessKeySecret`、`SecurityToken`、`Expiration`，不传整个响应。只接收 `STS.` 开头的临时 ID 和 UTC 到期时间。直接构造时也须提供带 UTC 时区的 `expires_at`。此模块不申请凭据、不读取本机云配置。校验只判断格式和本地时效，不能证明云端已授权。
+
+Core 每次取用宿主提供的凭据，在扣减发送次数前拒绝过期或剩余不超过 30 秒的凭据。30 秒是本地余量，不是云端限制。拒绝不消耗短信额度，登录入口的尝试限次仍生效；不自动刷新、重试或切换为长期密钥。
+
+在 `services/core/` 运行 `uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_core_device_pnvs.py -v`。使用合成身份、临时库和本机 HTTPS 替身；不需要云账号、真实号码或短信。实发前须核对签名模板、最小发送权限、凭据托管和费用上限，另获本人授权。见[验证记录](../../docs/quality/a-11-pairing.md)。

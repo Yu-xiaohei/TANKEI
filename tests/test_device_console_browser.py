@@ -12,13 +12,16 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Timer
+from unittest.mock import patch
 
 from websockets.sync.client import connect
 
 from tankei_core.device_console import create_console
+from tankei_core.device_pnvs import AliyunSts, PnvsSms
 from test_core_cluster import HOST, ROOT
 from test_core_device_console import ConsoleFixture
 from test_core_device_lab import handshake
+from test_core_device_pnvs import loopback_pnvs, synthetic_credentials
 from test_core_device_wss import loopback
 from test_core_http import sandbox
 from test_core_startup import clean_env
@@ -27,6 +30,18 @@ from test_device_lab_emulator import AndroidProbe, check_value
 
 class BrowserTest(unittest.TestCase):
     def test_synthetic_console(self):
+        self.run_console(serial=os.environ.get("TANKEI_TEST_AVD"))
+
+    def test_pnvs_console(self):
+        sts = AliyunSts.from_credentials(synthetic_credentials())
+        connect_local, sent = self.enterContext(loopback_pnvs(sts))
+        self.enterContext(patch("tankei_core.device_pnvs.HTTPSConnection", new=connect_local))
+        sms = PnvsSms(phone="13" + str(secrets.randbelow(10**9)).zfill(9),
+                      sign_name="隔离测试", template_code="100001", credentials=lambda: sts)
+        self.run_console(serial=None, pnvs=sms, sent=sent)
+        self.assertEqual(len(sent), 1)
+
+    def run_console(self, *, serial, pnvs=None, sent=None):
         jar = Path(os.environ["TANKEI_TEST_ZXING"]).resolve(strict=True)
         if hashlib.sha256(jar.read_bytes()).hexdigest() != (
                 "79f35eddfe9d72b3a0c84324a712d6fd4c14263e34cff15cb2ab1f3fad6e5392"):
@@ -41,9 +56,8 @@ class BrowserTest(unittest.TestCase):
         subprocess.run([jdk / "javac", "-cp", jar, "-d", classes, parser,
                         ROOT / "tests/test_device_console_qr.java"], check=True, timeout=20)
         db, settings, _ = self.enterContext(sandbox())
-        lab = ConsoleFixture(db, settings)
+        lab = ConsoleFixture(db, settings, pnvs=pnvs)
         app = create_console(lab.lab, lab.login)
-        serial = os.environ.get("TANKEI_TEST_AVD")
         native = AndroidProbe(app, serial) if serial is not None else None
         disconnected = Event()
 
@@ -82,7 +96,17 @@ class BrowserTest(unittest.TestCase):
                 action = step["action"]
                 actions.append(action)
                 if action == "verify":
-                    reply(lab.codes())
+                    codes = lab.codes()
+                    if pnvs is not None:
+                        self.assertIsNone(codes["sms"])
+                        self.assertEqual(len(sent), 1)
+                        remaining, ref = db.execute(
+                            "SELECT remaining, last_ref FROM tankei.device_sms_permits WHERE owner_id=%s",
+                            (lab.owner,)).fetchone()
+                        self.assertEqual(remaining, 0)
+                        self.assertTrue(sent[0]["OutId"] == [ref.hex] and sent[0]["PhoneNumber"] == [pnvs.phone])
+                        codes["sms"] = json.loads(sent[0]["TemplateParam"][0])["code"]
+                    reply(codes)
                 elif action == "authenticated":
                     original = sessions()
                     self.assertEqual(len(original), 1)

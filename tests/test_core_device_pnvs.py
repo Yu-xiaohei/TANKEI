@@ -6,8 +6,9 @@ import secrets
 import ssl
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPSConnection
 from http.cookies import SimpleCookie
 from threading import Event
@@ -33,10 +34,46 @@ from test_core_device_wss import loopback
 from test_core_http import sandbox
 
 
+def synthetic_credentials():
+    return {
+        "AccessKeyId": "STS." + secrets.token_hex(12),
+        "AccessKeySecret": secrets.token_hex(16),
+        "SecurityToken": secrets.token_urlsafe(48),
+        "Expiration": (datetime.now(UTC) + timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
+@contextmanager
+def loopback_pnvs(sts):
+    provider, sent = FastAPI(), []
+
+    @provider.post("/")
+    async def receive(request: Request):
+        body = await request.body()
+        if (request.url.query or request.headers["host"] != "dypnsapi.aliyuncs.com"
+                or request.headers["content-type"] != "application/x-www-form-urlencoded"
+                or request.headers["x-acs-content-sha256"] != hashlib.sha256(body).hexdigest()
+                or request.headers["x-acs-security-token"] != sts.token):
+            return {"Success": False}
+        params = parse_qs(body.decode("ascii"), strict_parsing=True)
+        sent.append(params)
+        return {"Success": True, "Code": "OK", "RequestId": "loopback",
+                "Model": {"OutId": params["OutId"][0], "BizId": "test-only"}}
+
+    with loopback(provider) as (port, tls):
+        def connect_local(host, *, timeout, context):
+            if host != "dypnsapi.aliyuncs.com" or not context.check_hostname:
+                raise ValueError("unexpected SMS transport")
+            return HTTPSConnection(HOST, port, context=tls, timeout=timeout)
+
+        yield connect_local, sent
+
+
 class PnvsContractTest(unittest.TestCase):
     def test_signed_headers_match_the_offline_sdk_fixture(self):
         keys = [hashlib.sha256(bytes([i])).hexdigest()[:24] for i in range(3)]
-        credentials = AliyunSts(key_id=keys[0], secret=keys[1], token=keys[2])
+        credentials = AliyunSts(key_id="STS." + keys[0], secret=keys[1], token=keys[2],
+                                expires_at=datetime(2026, 12, 30, 5, 0, tzinfo=UTC))
         body = b"ActionFixture=offline%2Btest&CountryCode=86"
         with (patch("tankei_core.device_pnvs.datetime") as clock,
               patch("tankei_core.device_pnvs.secrets.token_hex", return_value="ab" * 16)):
@@ -45,12 +82,39 @@ class PnvsContractTest(unittest.TestCase):
         # Digest of the authorization produced by alibabacloud-tea-openapi 0.4.10.
         authorization = headers.pop("Authorization")
         self.assertEqual(hashlib.sha256(authorization.encode("ascii")).hexdigest(),
-                         "4d4e5ad8585204458760f9a9a2b1059cf8be371e1c979ce776684c4a43460ca0")
+                         "ab5abe9c2f5e32b317871a74917c963c1763c275339598eaee11bd3814a69924")
         self.assertEqual(authorization.split(",")[1], "SignedHeaders=" + ";".join(sorted(headers)))
 
+    def test_sts_fields_and_expiration_are_checked_without_echoing_inputs(self):
+        fields = synthetic_credentials()
+        sts = AliyunSts.from_credentials(fields)
+        self.assertTrue((sts.key_id, sts.secret, sts.token) == (
+            fields["AccessKeyId"], fields["AccessKeySecret"], fields["SecurityToken"]))
+        expiry = datetime.fromisoformat(fields["Expiration"])
+        self.assertEqual(sts.expires_at, expiry)
+        self.assertTrue(sts.usable_at(expiry - timedelta(seconds=31)))
+        for left in (30, 1, 0, -1):
+            self.assertFalse(sts.usable_at(expiry - timedelta(seconds=left)))
+        for invalid in (None, {}, {**fields, "Expiration": None},
+                        {**fields, "Expiration": fields["SecurityToken"]},
+                        {**fields, "Expiration": "2026-02-30T12:00:00Z"},
+                        {**fields, "Expiration": "2026-12-30T12:00:00"},
+                        *({k: v for k, v in fields.items() if k != missing} for missing in fields)):
+            with self.assertRaises(ValueError) as rejected:
+                AliyunSts.from_credentials(invalid)
+            self.assertFalse(any(value in str(rejected.exception) for value in fields.values()))
+
+    def test_variable_length_token_is_preserved_in_the_signed_headers(self):
+        token = secrets.token_urlsafe(6400) + "+/="
+        sts = AliyunSts.from_credentials({**synthetic_credentials(), "SecurityToken": token})
+        headers = _headers(b"offline", sts)
+        self.assertTrue(headers["x-acs-security-token"] == token)
+        self.assertIn("x-acs-security-token", headers["Authorization"])
+        with self.assertRaises(ValueError):
+            replace(sts, token=token + "\r")
+
     def test_invalid_routes_or_credentials_never_enter_a_request(self):
-        sts = AliyunSts(key_id=secrets.token_hex(10), secret=secrets.token_hex(16),
-                        token=secrets.token_urlsafe(48))
+        sts = AliyunSts.from_credentials(synthetic_credentials())
         sms = PnvsSms(phone="13" + "0" * 9, sign_name="隔离测试", template_code="100001",
                       credentials=lambda: sts)
         for invalid in ({"phone": "+86" + sms.phone}, {"phone": "13" + "０" * 9},
@@ -58,7 +122,9 @@ class PnvsContractTest(unittest.TestCase):
                         {"template_code": "100003"}, {"credentials": None}):
             with self.assertRaises(ValueError):
                 replace(sms, **invalid)
-        for invalid in ({"token": ""}, {"token": "a\nb"}, {"secret": None}, {"key_id": "a,b"}):
+        for invalid in ({"token": ""}, {"token": "a\nb"}, {"secret": None}, {"key_id": "STS.a,b"},
+                        {"key_id": "STS."}, {"key_id": "STS.a.b"}, {"key_id": "LTAI" + secrets.token_hex(10)},
+                        {"expires_at": None}, {"expires_at": datetime(2026, 12, 30)}):
             with self.assertRaises(ValueError):
                 replace(sts, **invalid)
         self.assertFalse(any(value in repr(sts) for value in (sts.token, sts.secret, sts.key_id)))
@@ -102,8 +168,7 @@ class PnvsTest(unittest.TestCase):
         self.db.execute("INSERT INTO tankei.device_issuers (owner_id,digest) VALUES (%s,%s)",
                         (self.owner, digest(self.authority)))
         self.authenticator = pyotp.TOTP(pyotp.random_base32())
-        self.sts = AliyunSts(key_id=secrets.token_hex(12), secret=secrets.token_hex(16),
-                             token=secrets.token_urlsafe(48))
+        self.sts = AliyunSts.from_credentials(synthetic_credentials())
         self.sms = PnvsSms(phone="13" + str(secrets.randbelow(10**9)).zfill(9),
                            sign_name="隔离测试", template_code="100001", credentials=lambda: self.sts)
         self.login = self.rebuild()
@@ -171,6 +236,19 @@ class PnvsTest(unittest.TestCase):
         self.https.assert_not_called()
         self.assertEqual(self.budget(), (1, None))
 
+    def test_stale_credentials_never_burn_the_only_permit_before_refresh(self):
+        self.grant()
+        for left in (-1, 15):
+            self.sts = replace(self.sts, expires_at=datetime.now(UTC) + timedelta(seconds=left))
+            self.assertIsNone(self.login.begin("web", self.password))
+            self.assertEqual(self.budget(), (1, None))
+            self.https.assert_not_called()
+        self.sts = AliyunSts.from_credentials(synthetic_credentials())
+        self.assertIsNotNone(self.login.begin("app", self.password))
+        self.assertEqual(self.budget()[0], 0)
+        self.assertTrue(self.client.request.call_args.kwargs["headers"]["x-acs-security-token"] == self.sts.token)
+        self.client.request.assert_called_once()
+
     def test_freeze_in_flight_prevents_sign_in_even_if_accepted(self):
         self.grant()
 
@@ -218,23 +296,8 @@ class PnvsTest(unittest.TestCase):
 
     def test_console_and_sms_provider_use_separate_loopback_tls_connections(self):
         self.grant()
-        provider, sent = FastAPI(), []
-
-        @provider.post("/")
-        async def receive(request: Request):
-            body = await request.body()
-            if (request.url.query or request.headers["host"] != "dypnsapi.aliyuncs.com"
-                    or request.headers["content-type"] != "application/x-www-form-urlencoded"
-                    or request.headers["x-acs-content-sha256"] != hashlib.sha256(body).hexdigest()
-                    or request.headers["x-acs-security-token"] != self.sts.token):
-                return {"Success": False}
-            params = parse_qs(body.decode("ascii"), strict_parsing=True)
-            sent.append(params)
-            return {"Success": True, "Code": "OK", "RequestId": "loopback",
-                    "Model": {"OutId": params["OutId"][0], "BizId": "test-only"}}
-
-        port, context = self.enterContext(loopback(provider))
-        self.https.side_effect = lambda *a, **kw: HTTPSConnection(HOST, port, context=context, timeout=5)
+        connect_local, sent = self.enterContext(loopback_pnvs(self.sts))
+        self.https.side_effect = connect_local
         app = create_console(DeviceLab(DeviceEnrollment(self.config)), self.login)
         web_port, web_tls = self.enterContext(loopback(app))
         browser = HTTPSConnection(HOST, web_port, context=web_tls, timeout=8)

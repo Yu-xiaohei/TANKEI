@@ -8,7 +8,7 @@ import secrets
 import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.client import HTTPSConnection
 from urllib.parse import urlencode
 
@@ -18,6 +18,7 @@ from .device_transport import MAX_FRAME_BYTES, decode_frame
 
 _HOST = "dypnsapi.aliyuncs.com"
 _LOGIN_TEMPLATE = "100001"
+_STS_MARGIN = timedelta(seconds=30)
 
 
 @dataclass(frozen=True, slots=True, repr=False, kw_only=True)
@@ -25,12 +26,30 @@ class AliyunSts:
     key_id: str
     secret: str
     token: str
+    expires_at: datetime
 
     def __post_init__(self):
-        if (not all(type(v) is str and re.fullmatch(r"[!-~]{1,8192}", v)
-                    for v in (self.key_id, self.secret, self.token))
-                or not re.fullmatch(r"[A-Za-z0-9]{1,128}", self.key_id)):
+        if (type(self.key_id) is not str or not re.fullmatch(r"STS\.[A-Za-z0-9]{1,124}", self.key_id)
+                or type(self.secret) is not str or not re.fullmatch(r"[!-~]{1,8192}", self.secret)
+                or type(self.token) is not str or not re.fullmatch(r"[!-~]+", self.token)
+                or type(self.expires_at) is not datetime or self.expires_at.utcoffset() != timedelta(0)):
             raise ValueError("invalid temporary SMS credentials")
+
+    @classmethod
+    def from_credentials(cls, fields: dict) -> "AliyunSts":
+        """Consume only the in-memory Credentials object from AssumeRole."""
+        expiry = fields.get("Expiration") if type(fields) is dict else None
+        if type(expiry) is not str or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", expiry, re.ASCII):
+            raise ValueError("invalid SMS credential expiration")
+        try:
+            expires_at = datetime.fromisoformat(expiry)
+        except ValueError:
+            raise ValueError("invalid SMS credential expiration") from None
+        return cls(key_id=fields.get("AccessKeyId"), secret=fields.get("AccessKeySecret"),
+                   token=fields.get("SecurityToken"), expires_at=expires_at)
+
+    def usable_at(self, now: datetime) -> bool:
+        return self.expires_at - now > _STS_MARGIN
 
 
 def _headers(body: bytes, sts: AliyunSts) -> dict[str, str]:
@@ -86,6 +105,8 @@ class PnvsSms:
         context.load_default_certs()
         # Recheck after local preparation. Commit before sending; never retry unknown outcomes.
         with transaction(config) as db:
+            if not sts.usable_at(datetime.now(UTC)):
+                return False
             ref = db.execute("SELECT tankei.reserve_login_sms(%s,%s,%s)", (
                 authority, challenge, self.route(authority),
             )).fetchone()[0]

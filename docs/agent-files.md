@@ -2,13 +2,13 @@
 
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
-| `tests/test_core_device_pnvs.py` | A-11 号码认证短信签名、限发、异常和本机双 HTTPS 登录 | [Core 隔离复测](../services/core/README.md#阿里云号码认证) | 长期保留；无真实收件人或外部请求，临时库和证书用后清除 |
+| `tests/test_core_device_pnvs.py` | A-11 临时凭据时效、短信签名、限发、异常和浏览器共用的 HTTPS 短信替身 | [Core 隔离复测](../services/core/README.md#阿里云号码认证) | 长期保留；无真实收件人或外部请求，临时库和证书用后清除 |
 | `tests/test_device_lab_build.test.mjs` | A-11 实验包联网、相机权限、独立包名与配对输入隐私 | `node --test tests/test_device_lab_build.test.mjs` | 与被控端构建配置共同保留 |
 | `tests/test_device_lab_emulator.py`、`apps/controlled/src/androidTestLab/java/com/yunobase/tankei/controlled/test_device_https.java`、同目录 `test_device_https_endpoint.java` | A-11 专用模拟器配对表单、拒绝相机与预览、管理页联测、进程间恢复、停止与撤销 | [模拟器与管理页联测](../apps/controlled/README.md#模拟器与管理页联测) | 仪器测试长期保留；只在专用模拟器运行，合成密钥与记录用后清除 |
 | `tests/test_core_device_claim_status.py` | A-11 丢失申请号、等待确认、替换及撤销 | 随 `test_core_device_*.py` 运行 | 隔离库长期回归 |
 | `tests/test_core_cluster_shutdown.py` | PostgreSQL 隔离夹具关闭、超时和启动中断 | 随 `test_core_*.py` 运行，只模拟子进程状态 | 随数据库测试长期保留 |
 | `tests/test_core_device_login.py`、`tests/test_core_device_console.py`、`tests/test_core_device_stop_sync.py` | A-11 本人验证、浏览器会话和原申请停止回执 | [Core 复现](../services/core/README.md#复现) | 长期回归；仅用可销毁的本机库与合成身份 |
-| `tests/test_device_console_browser.py`、`tests/test_device_console_web.cjs`、`tests/test_device_console_qr.java` | A-11 Chrome、Android 配对码解析器、Core 联测 | [独立复现](../services/core/README.md#本人验证与浏览器联测) | 测试长期保留；临时证书与编译目录随夹具销毁 |
+| `tests/test_device_console_browser.py`、`tests/test_device_console_web.cjs`、`tests/test_device_console_qr.java` | A-11 Chrome 经内存收件箱或单次模拟短信登录，与 Android 配对码解析器、Core 联测 | [独立复现](../services/core/README.md#本人验证与浏览器联测) | 测试长期保留；临时证书与编译目录随夹具销毁 |
 | `output/playwright/test_a11/test_console_*.png` | A-11 空白登录页、虚构设备状态截图 | 仅本机查看，截图前校验不含输入、二维码、指纹 | 本轮复核后可由下次复测替换，不发布 |
 | `apps/controlled/src/androidTest/java/com/yunobase/tankei/controlled/test_device_binding.java`、`output/playwright/test_a11/test_node_reopen.png` | A-11 二维码、手输、Android Keystore、丢回执及进程和系统重启探针 | [被控端复现](../apps/controlled/README.md#本地复现) | 随被控端保留；模拟器截图仅本机核验 |
 | `tests/test_core_device_enrollment.py`、`tests/test_core_device_lab.py`、`tests/test_core_device_wss.py` | A-11 隔离库、可信绑定、双端获准摘要和回环 TLS 联测 | [Core 说明](../services/core/README.md#a-11-独立模块) | 长期回归；临时库、证书和密钥随测试销毁 |
