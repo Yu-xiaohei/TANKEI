@@ -131,6 +131,95 @@ class PnvsContractTest(unittest.TestCase):
         self.assertNotIn(sms.phone, repr(sms))
 
 
+class PnvsRoleTest(unittest.TestCase):
+    def setUp(self):
+        self.account = "1" + str(secrets.randbelow(10**15)).zfill(15)
+        self.role = f"acs:ram::{self.account}:role/tankei.sms-lab"
+        self.identity = {"IdentityType": "RAMUser", "AccountId": self.account}
+        self.fields = synthetic_credentials()
+        self.calls = []
+
+    def identify(self):
+        self.calls.append("identify")
+        return self.identity
+
+    def assume(self, request):
+        self.calls.append(request)
+        return {
+            "AssumedRoleUser": {"Arn": f"{self.role}/{request['RoleSessionName']}"},
+            "Credentials": self.fields,
+        }
+
+    def acquire(self, **changes):
+        return AliyunSts.for_sms_role(**{
+            "role_arn": self.role, "identify": self.identify, "assume": self.assume, **changes,
+        })
+
+    def test_same_account_ram_user_requests_only_login_sms_for_fifteen_minutes(self):
+        sts = self.acquire()
+        self.assertTrue(sts == AliyunSts.from_credentials(self.fields))
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.calls[0], "identify")
+        request = self.calls[1]
+        self.assertEqual(set(request), {"RoleArn", "RoleSessionName", "DurationSeconds", "Policy"})
+        self.assertEqual(request["RoleArn"], self.role)
+        self.assertRegex(request["RoleSessionName"], r"^tankei-pnvs-[0-9a-f]{24}$")
+        self.assertEqual(request["DurationSeconds"], 900)
+        self.assertEqual(json.loads(request["Policy"]), {
+            "Version": "1", "Statement": [
+                {"Effect": "Allow", "Action": ["dypns:SendSmsVerifyCode"], "Resource": "*"},
+            ],
+        })
+        self.acquire()
+        self.assertNotEqual(self.calls[3]["RoleSessionName"], request["RoleSessionName"])
+
+    def test_invalid_target_never_contacts_identity_provider(self):
+        for arn in (None, "", self.role + "/second", self.role + "\n", self.role + "*",
+                    self.role.replace(":role/", ":user/"), self.role.replace(self.account, "*"),
+                    self.role.replace("tankei.sms-lab", "x" * 65)):
+            self.assertIsNone(self.acquire(role_arn=arn))
+        self.assertEqual(self.calls, [])
+
+    def test_root_unknown_or_different_account_never_assumes_a_role(self):
+        for identity in (None, {}, {"AccountId": self.account, "IdentityType": "Account"},
+                         {"AccountId": self.account, "IdentityType": "AssumedRoleUser"},
+                         {"AccountId": "2" + self.account[1:], "IdentityType": "RAMUser"}):
+            self.calls.clear()
+            self.identity = identity
+            self.assertIsNone(self.acquire())
+            self.assertEqual(self.calls, ["identify"])
+
+    def test_wrong_role_session_lifetime_or_credential_type_is_rejected(self):
+        def response(request):
+            body = self.assume(request)
+            adjust(body)
+            return body
+
+        for adjust in (
+            lambda b: b.pop("AssumedRoleUser"),
+            lambda b: b["AssumedRoleUser"].update(Arn=self.role + "/previous"),
+            lambda b: b["AssumedRoleUser"].update(Arn=b["AssumedRoleUser"]["Arn"].replace("lab", "other")),
+            lambda b: b.pop("Credentials"),
+            lambda b: b.update(Credentials={**self.fields, "AccessKeyId": "LTAI" + secrets.token_hex(8)}),
+            lambda b: b.update(Credentials={**self.fields, "Expiration": "2000-01-01T00:00:00Z"}),
+            lambda b: b.update(Credentials={**self.fields, "Expiration": "2099-01-01T00:00:00Z"}),
+        ):
+            self.calls.clear()
+            self.assertIsNone(self.acquire(assume=response))
+            self.assertEqual(len(self.calls), 2)
+
+    def test_provider_failure_stops_without_echo_or_retry(self):
+        def fail(*args):
+            self.calls.append("failed")
+            raise TimeoutError(self.fields["SecurityToken"])
+
+        self.assertIsNone(self.acquire(identify=fail))
+        self.assertEqual(self.calls, ["failed"])
+        self.calls.clear()
+        self.assertIsNone(self.acquire(assume=fail))
+        self.assertEqual(self.calls, ["identify", "failed"])
+
+
 class PnvsMigrationTest(unittest.TestCase):
     def test_existing_issuer_is_preserved_but_not_granted_an_allowance(self):
         with cluster() as (admin, settings, app), connect(admin) as db:
@@ -248,6 +337,30 @@ class PnvsTest(unittest.TestCase):
         self.assertEqual(self.budget()[0], 0)
         self.assertTrue(self.client.request.call_args.kwargs["headers"]["x-acs-security-token"] == self.sts.token)
         self.client.request.assert_called_once()
+
+    def test_failed_role_exchange_preserves_the_only_permit(self):
+        self.grant()
+        account = "1" + str(secrets.randbelow(10**15)).zfill(15)
+        role = f"acs:ram::{account}:role/tankei.sms-lab"
+        identity = {"IdentityType": "RAMUser", "AccountId": account}
+        issued = synthetic_credentials()
+
+        def obtain(arn):
+            return AliyunSts.for_sms_role(
+                role_arn=role, identify=lambda: identity,
+                assume=lambda req: {"AssumedRoleUser": {"Arn": arn + "/" + req["RoleSessionName"]},
+                                    "Credentials": issued})
+
+        denied = obtain(role + "-other")
+        self.assertIsNone(self.rebuild(credentials=lambda: denied).begin("web", self.password))
+        self.assertEqual(self.budget(), (1, None))
+        self.https.assert_not_called()
+        prepared = obtain(role)
+        self.assertIsNotNone(self.rebuild(credentials=lambda: prepared).begin("web", self.password))
+        self.assertEqual(self.budget()[0], 0)
+        self.client.request.assert_called_once()
+        self.assertTrue(self.client.request.call_args.kwargs["headers"]["x-acs-security-token"]
+                        == issued["SecurityToken"])
 
     def test_freeze_in_flight_prevents_sign_in_even_if_accepted(self):
         self.grant()

@@ -19,6 +19,11 @@ from .device_transport import MAX_FRAME_BYTES, decode_frame
 _HOST = "dypnsapi.aliyuncs.com"
 _LOGIN_TEMPLATE = "100001"
 _STS_MARGIN = timedelta(seconds=30)
+_ROLE_SECONDS = 900
+_SMS_POLICY = json.dumps({
+    "Version": "1",
+    "Statement": [{"Effect": "Allow", "Action": ["dypns:SendSmsVerifyCode"], "Resource": "*"}],
+}, separators=(",", ":"))
 
 
 @dataclass(frozen=True, slots=True, repr=False, kw_only=True)
@@ -47,6 +52,35 @@ class AliyunSts:
             raise ValueError("invalid SMS credential expiration") from None
         return cls(key_id=fields.get("AccessKeyId"), secret=fields.get("AccessKeySecret"),
                    token=fields.get("SecurityToken"), expires_at=expires_at)
+
+    @classmethod
+    def for_sms_role(cls, *, role_arn: str, identify: Callable[[], dict | None],
+                     assume: Callable[[dict], dict | None]) -> "AliyunSts | None":
+        """Host-side exchange. The same trusted STS client supplies both response bodies."""
+        if type(role_arn) is not str:
+            return None
+        role = re.fullmatch(r"acs:ram::([0-9]+):role/[a-z0-9.-]{1,64}", role_arn)
+        if not role:
+            return None
+        try:
+            identity = identify()
+            if (type(identity) is not dict or identity.get("IdentityType") != "RAMUser"
+                    or identity.get("AccountId") != role[1]):
+                return None
+            session = "tankei-pnvs-" + secrets.token_hex(12)
+            result = assume({"RoleArn": role_arn, "RoleSessionName": session,
+                             "DurationSeconds": _ROLE_SECONDS, "Policy": _SMS_POLICY})
+            user = result.get("AssumedRoleUser") if type(result) is dict else None
+            if type(user) is not dict or user.get("Arn") != f"{role_arn}/{session}":
+                return None
+            sts = cls.from_credentials(result.get("Credentials"))
+        except Exception:
+            # SDK errors can contain request details. Never forward them or try another identity.
+            return None
+        now = datetime.now(UTC)
+        if not sts.usable_at(now) or sts.expires_at - now > timedelta(seconds=_ROLE_SECONDS) + _STS_MARGIN:
+            return None
+        return sts
 
     def usable_at(self, now: datetime) -> bool:
         return self.expires_at - now > _STS_MARGIN
@@ -81,7 +115,7 @@ class PnvsSms:
     phone: str
     sign_name: str
     template_code: str
-    credentials: Callable[[], AliyunSts]
+    credentials: Callable[[], AliyunSts | None]
 
     def __post_init__(self):
         if (type(self.phone) is not str or not re.fullmatch(r"1[3-9][0-9]{9}", self.phone)

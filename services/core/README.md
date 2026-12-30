@@ -156,3 +156,17 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_
 Core 每次取用宿主提供的凭据，在扣减发送次数前拒绝过期或剩余不超过 30 秒的凭据。30 秒是本地余量，不是云端限制。拒绝不消耗短信额度，登录入口的尝试限次仍生效；不自动刷新、重试或切换为长期密钥。
 
 在 `services/core/` 运行 `uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_core_device_pnvs.py -v`。使用合成身份、临时库和本机 HTTPS 替身；不需要云账号、真实号码或短信。实发前须核对签名模板、最小发送权限、凭据托管和费用上限，另获本人授权。见[验证记录](../../docs/quality/a-11-pairing.md)。
+
+### 短信角色预检
+
+`010.23` 的[独立宿主适配](../../scripts/pnvs_role.py)不随 Core 启动。仅在受控宿主已从安全存储显式配置 RAM 用户的 `StaticAKCredentialsProvider` 时，由宿主调用 `prepare_sms_role(provider, role_arn)`。宿主不得省略任一凭据字段或依赖环境变量。入口拒绝通用凭据客户端、长期密钥字符串和 SDK 调试模式。不要在登录请求内重复换取。函数会调用云端 STS，**下方离线测试除外**。
+
+1. 由运维侧核对专用角色的规范 ARN（角色名小写）和信任关系。用户仅需要对指定角色的 `sts:AssumeRole`，角色仅需要 `dypns:SendSmsVerifyCode`。按[接口授权信息](https://help.aliyun.com/zh/pnvs/developer-reference/api-dypnsapi-2017-05-25-sendsmsverifycode)，该动作资源为 `*`，不能代替 Core 对收件目标和次数的限制。
+2. [身份查询](https://help.aliyun.com/zh/ram/developer-reference/api-sts-2015-04-01-getcalleridentity)仅允许同账号 `RAMUser` 进入下一步。[角色扮演](https://help.aliyun.com/zh/ram/developer-reference/api-sts-2015-04-01-assumerole)请求固定会话策略和 900 秒时长。返回的角色和本次随机会话须匹配；剩余时间须大于 30 秒且不超过 930 秒，后者含 30 秒时钟容差。
+3. 失败返回 `None`，保持短信关闭；成功仅得到内存中的 `AliyunSts`，由宿主交给 `PnvsSms.credentials`。获取凭据不批准发送、不保证实际权限有效，也不代表用户已收到短信。禁止打印请求、返回体或凭据。
+
+在 `services/core/` 独立运行[SDK 离线复测](../../tests/test_pnvs_role_sdk.py)。固定的四个可选包均为 Apache-2.0，不加入常规 Core 依赖。首次准备依赖须访问 PyPI（去掉 `--offline`）；测试本身不访问云端。
+
+```powershell
+uv run --locked --inexact --offline --with alibabacloud-sts20150401==1.2.0 --with alibabacloud-tea-openapi==0.4.10 --with darabonba-core==1.0.11 --with alibabacloud-credentials==1.0.13 python -B -m unittest discover -s ../../tests -p test_pnvs_role_sdk.py -v
+```
