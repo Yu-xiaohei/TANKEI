@@ -5,8 +5,8 @@ from dataclasses import dataclass
 import psycopg
 from psycopg import sql
 
-from . import (budget_schema, device_claim_schema, device_login_schema, device_schema,
-               device_stop_schema, permission_schema, recovery_schema)
+from . import (budget_schema, device_claim_schema, device_login_schema, device_pnvs_schema,
+               device_schema, device_stop_schema, permission_schema, recovery_schema)
 from .config import APP, DATABASE, HOST, MIGRATOR, Config
 
 
@@ -87,6 +87,7 @@ MIGRATIONS = (
       for schema in (recovery_schema, permission_schema, budget_schema, device_schema, device_login_schema)),
     Migration(device_stop_schema.UP, device_stop_schema.DOWN),
     Migration(device_claim_schema.UP, device_claim_schema.DOWN),
+    Migration(device_pnvs_schema.UP, device_pnvs_schema.DOWN, device_pnvs_schema.TABLES),
 )
 
 
@@ -184,7 +185,9 @@ def _ready(conn):
     login_ready = conn.execute(device_login_schema.CHECK_ACCESS).fetchone()[0]
     stop_ready = conn.execute(device_stop_schema.CHECK_ACCESS).fetchone()[0]
     claim_ready = conn.execute(device_claim_schema.CHECK_ACCESS).fetchone()[0]
-    if writable or not all((available, device_ready, login_ready, stop_ready, claim_ready)) or status != [(revision,)]:
+    pnvs_ready = conn.execute(device_pnvs_schema.CHECK_ACCESS).fetchone()[0]
+    if (writable or not all((available, device_ready, login_ready, stop_ready, claim_ready, pnvs_ready))
+            or status != [(revision,)]):
         raise DatabaseError
     return revision
 

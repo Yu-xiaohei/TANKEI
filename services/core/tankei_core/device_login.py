@@ -13,6 +13,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 
 from .database import transaction
 from .device_enrollment import _KEY, _digest, _matches
+from .device_pnvs import PnvsSms
 
 _CODE = re.compile(r"[0-9]{6}")
 
@@ -25,8 +26,10 @@ class Ticket:
 
 
 class DeviceOwnerLogin:
-    def __init__(self, config, *, authority, password_hash, seed, deliver):
-        if not _matches(_KEY, authority) or not callable(deliver):
+    def __init__(self, config, *, authority, password_hash, seed, deliver=None, pnvs=None):
+        if (not _matches(_KEY, authority)
+                or not ((pnvs is None and callable(deliver))
+                        or (deliver is None and isinstance(pnvs, PnvsSms)))):
             raise ValueError("invalid issuer")
         self._config = config
         self._authority = authority.encode("ascii")
@@ -34,6 +37,7 @@ class DeviceOwnerLogin:
         self._passwords = PasswordHasher()
         self._authenticator = pyotp.TOTP(seed)
         self._deliver = deliver
+        self._pnvs = pnvs
 
     def _exchange(self, conn, operation, challenge=None, client=None, verifier=None, session=None, step=None):
         return conn.execute(
@@ -71,7 +75,9 @@ class DeviceOwnerLogin:
         if not self._verify_password(password):
             return None
         try:
-            if self._deliver(sms) is not True:
+            sent = (self._pnvs.deliver(self._config, self._authority, digest, sms)
+                    if self._pnvs is not None else self._deliver(sms))
+            if sent is not True:
                 return None
         except Exception:
             return None

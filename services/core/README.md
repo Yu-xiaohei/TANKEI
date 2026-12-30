@@ -1,6 +1,6 @@
 # TANKEI Core · 本地测试工程
 
-`A-03` 至 `A-11` · 2026-12-29 · 核心服务、权限治理、任务执行、连接适配、被控端 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `011`，[分项版本](tankei_core/__init__.py)分别登记。
+`A-03` 至 `A-11` · 2026-12-30 · 核心服务、权限治理、任务执行、连接适配、被控端 / Codex Desktop / GPT-5。仅供隔离测试，使用本机回环、虚构任务、临时身份和全新数据库；不接真实设备、模型、账户或外部流量。进程版本为最新集成模块 `011`，[分项版本](tankei_core/__init__.py)分别登记。
 
 ## 复现
 
@@ -81,6 +81,7 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 | [8 · 登录](tankei_core/device_login_schema.py) | 专用签发身份、短期验证及限次。只有签发方通过独立证明才可核发会话，应用不直接访问两表 | [本人验证](../../tests/test_core_device_login.py) |
 | [9 · 停止查证](tankei_core/device_stop_schema.py) | 仅增设备安全函数，凭设备持有证明和原配对记录核对或确认停止，不下发任务或恢复执行 | [停止回执](../../tests/test_core_device_stop_sync.py) |
 | [10 · 申请查证](tankei_core/device_claim_schema.py) | 按原设备持有证明和目标只读查证，未确认或旧绑定尚未释放时不放行 | [申请查证](../../tests/test_core_device_claim_status.py) |
+| [11 · 短信许可](tankei_core/device_pnvs_schema.py) | 每个签发身份一份有期限的许可，限定目标、剩余次数和最近一次发送尝试；应用不可读写表或自行增额 | [隔离短信](../../tests/test_core_device_pnvs.py) |
 
 数据库只供单个 Core 服务使用，不能让多个服务同时做启动恢复。权限和预算是内部模块，未串接真实执行。合测只离线读取[脱敏回放](../../docs/quality/h-01.md)，不需要启动进程。
 
@@ -120,7 +121,7 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p "test
 
 - [DeviceEnrollment](tankei_core/device_enrollment.py)：管理与设备凭据分离。一次性手输码与二维码载荷共用一份邀请，五分钟是实验值。`confirm` 不直接绑定；设备 `bind` 成功才有绑定，回执不明只能 `restore` 原申请。暂停即停报，回执另记，撤权不复活原绑定。
 - [DeviceLab](tankei_core/device_lab.py)：每个绑定独立验证持有证明，首次连接和重连均按数据库代次判定。摘要仅含设备、代次、序号、连接、接收时间、电量和供电状态；心跳不刷新采样。HMAC 验证材料及快照仅在进程内，实验缓存一小时；重启后须重新证明身份，不能沿用旧代次。
-- 结构 7 至 10 随隔离库迁移；降级和重建只允许空库，非空时保留数据并停用实验入口。旧 SQLite 和内存实现仅作回归。测试身份仅供隔离验证；设备冻结不是全系统冻结。见[分项复测](../../docs/quality/a-11-pairing.md)。
+- 结构 7 至 11 随隔离库迁移；降级和重建只允许空库，非空时保留数据并停用实验入口。旧 SQLite 和内存实现仅作回归。测试身份仅供隔离验证；设备冻结不是全系统冻结。见[分项复测](../../docs/quality/a-11-pairing.md)。
 - `claim-status` 仅接受原申请设备的证明，查回当前阶段和原申请号，不续期、不绑定、不签发凭据。设备提交绑定前仍须重新通过数据库的实际检查。
 - 设备用原申请、目标和自身凭据调用 `stop-status` 查询停止状态，先在本机保存暂停，再用 `local-stop` 确认。此路径不依赖设备是否已收到绑定答复。丢回执时只查原记录，重复确认不会更新时间。浏览器只能请求暂停，不能替设备回执。
 
@@ -138,3 +139,14 @@ uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_
 测试校验 JAR 的 SHA-256，用被控端的 Java 解析器直接读取管理页 QR，并比对手输码。Chrome 仅访问随机本机端口；Playwright 的请求上下文在本次子进程中额外信任夹具的临时证书，经过 HTTPS 获取响应，不关闭证书验证。输入只通过临时匿名管道传递，不写参数、日志、截图或磁盘。模拟端从 WebSocket 发合成读数，管理页面实际发起配对确认、暂停和撤销，只有设备端能给出停止回执。所有临时监听和数据库随测试停止。
 
 上面是未设置 `TANKEI_TEST_AVD` 的默认路径，发送端为 Python。[模拟器路径](../../apps/controlled/README.md#模拟器与管理页联测)改用 Node Lab 独立发起 HTTPS 申请、查证、绑定与停机回执，不发送合成读数。仅此路径由[测试驱动](../../tests/test_device_lab_emulator.py)挂载临时的单次图片传递端点，检查请求来源和本轮仪器进程的持有证明。该端点不在 Core 工厂中，不允许站点或真实服务复用。两种测试串行执行，分别留证。
+
+## 阿里云号码认证
+
+`010.21` 选用号码认证服务（PNVS）的[短信验证码 API](https://help.aliyun.com/zh/pnvs/developer-reference/api-dypnsapi-2017-05-25-sendsmsverifycode)，不走运营商一键登录。**默认未启用。** [登录模块](tankei_core/device_login.py)只能在本机收件箱 `deliver` 与显式注入的 [PnvsSms](tankei_core/device_pnvs.py) 中选一个，不自动切换。常规服务不读取云凭据、不挂载登录入口。
+
+1. 号码、配套赠送签名及模板由服务端固定，不接收页面传入的目标。当前仅支持中国内地号码、[登录/注册模板 `100001`](https://help.aliyun.com/zh/pnvs/user-guide/sms-authentication-service/) 和变量 `code`、`min`。以控制台实际可用签名和模板变量为准，不能套用历史示例签名。凭据接口只接受宿主在内存提供的临时 STS 材料，发送动作仅需 `dypns:SendSmsVerifyCode`，不内置账户或长期密钥。
+2. 每次登录由 Core 生成六位验证码，数据库仅保留与本次挑战绑定的校验值。密码通过后再次核对签发身份、冻结、挑战及许可期限。许可绑定号码、签名和模板的带密钥摘要；默认没有许可，应用不能自行授权。Web 和 App 共用 60 秒间隔，先在独立事务扣一次发送额度，再发请求。
+3. 只向固定 HTTPS 主机发送一次 `SendSmsVerifyCode`。[ACS3](https://help.aliyun.com/zh/sdk/product-overview/v3-request-structure-and-signature) 签名覆盖实际表单字节，URL 不带参数。不跟随跳转，关闭自动重试和验证码回传。只认 HTTP 200、业务成功、匹配的 `OutId` 和非空 `BizId`；请求失败或结果不明不放行、不自动补发或退还额度。额度是尝试次数，不是运营商账单。
+4. 受理不等于送达或登录。验证码由 Core 校验，不调用云端代验。挑战自创建起五分钟有效；还要校验独立动态口令，冻结或超时不签发会话。
+
+在 `services/core/` 运行 `uv run --locked --offline python -B -m unittest discover -s ../../tests -p test_core_device_pnvs.py -v`。使用合成身份、临时库和本机 HTTPS 替身；不需要云账号、真实号码或短信。实发前须核对服务开通、签名模板、最小发送权限、凭据托管和费用上限，另获本人授权。见[验证记录](../../docs/quality/a-11-pairing.md)。
