@@ -190,3 +190,22 @@ uv run --locked --inexact --offline --with alibabacloud-sts20150401==1.2.0 --wit
 | `STS_IDENTITY` / `STS_ROLE` | 身份查询或同账号检查、角色换取或响应检查未通过。也可能是网络问题，不能仅据此扩大权限 |
 
 前三种均在联网前退出。输入不会回显；粘贴不生效时用终端菜单的「粘贴」，每次只粘贴一项。旧版的 `STS_INPUT` 无法区分字段，请关闭旧窗口后重新运行当前脚本。
+
+### 单次短信联测
+
+`010.26` 的 [Windows 入口](../../scripts/Trial-SMS.cmd)是独立的本人操作工具，区别于上面的纯身份预检。**最后确认会实际发起一次可能计费的请求。** 默认不启用，公开仓库不含本机限制文件，不要用测试夹具生成真实配置。不会开放 Web 接口、要求输入收到的验证码、签发会话或连接设备。
+
+**离线回归。** 仅运行以下命令，不运行联测入口。在 `services/core/` 使用上面的依赖、回环测试所需的 OpenSSL 和本机 PostgreSQL 16。测试使用合成身份、本机 HTTPS 和独立临时目录。
+
+```powershell
+uv run --no-env-file --locked --inexact --offline --with alibabacloud-sts20150401==1.2.0 --with alibabacloud-tea-openapi==0.4.10 --with darabonba-core==1.0.11 --with alibabacloud-credentials==1.0.13 python -B -X utf8 -m unittest discover -s ../../tests -p "test_pnvs_*.py"
+```
+
+**仅限本人实测。** 在已授权且已准备好本机限制文件的原工作区操作。关闭录屏、共享与终端记录，不把输入或截图发到聊天。仅在未尝试过、收件目标为本人且确认计费后继续。
+
+1. 在号码认证服务的[短信认证参数配置](https://help.aliyun.com/zh/pnvs/user-guide/sms-authentication-service/)查看赠送签名名称、赠送登录模板 `100001` 及变量 `code`、`min`。核对[短信认证 API 按量价](https://help.aliyun.com/zh/pnvs/product-overview/product-pricing)和账号实际计费条件，估算本次费用上界。不要点快速测试。
+2. 双击 `Trial-SMS.cmd`，按提示输入签名名称、模板编号、核对过的费用上界（元）、本人手机号两遍和**新设的本次临时口令**两遍。不要使用已有账号密码。费用检查只比较本人输入和本地上限，不查询账单，也不是云端限额。
+3. 在同一窗口按上节方式输入专用角色 ARN 和配套的子用户凭据。上次 `STS_OK` 不会留下可复用的身份。换取成功后，输入大写 `SEND` 并回车才会进入发送流程；不确定就取消。确认后等待临时数据库正常关闭，不重开、重试或改用其他渠道。
+4. `SMS_ACCEPTED` 表示接口受理，另核对本人收件及账单。`SMS_UNKNOWN`、`SMS_LOCKED`、确认后中断或无状态码均不得补发，先查号码认证服务的发送记录。只反馈状态、是否收到、费用是否符合预期，不提供验证码、手机号或凭据。`SMS_SIGN`、`SMS_TEMPLATE`、`SMS_COST`、`SMS_PHONE`、`SMS_PASSWORD` 表示输入不合要求；`STS_` 见上节，`SMS_SETUP` 表示准备未完成，`SMS_CANCELLED` 表示已取消。
+
+**边界。** 本机独占记录先于数据库许可创建，使用固定路径，跨窗口、进程重启和临时库清理保留。仅记录已占用，不证明请求已发出。不要删除、恢复旧副本或更换工作区重复测试。数据库仅保留目标与挑战的校验值，Core 验证临时口令后先扣减许可再提交，禁止自动重试。停止使用时退出入口，保留占用记录。

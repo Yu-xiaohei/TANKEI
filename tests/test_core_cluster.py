@@ -62,7 +62,7 @@ def bootstrap(admin, roles, data):
 
 
 @contextmanager
-def cluster():
+def cluster(*, quiet=False):
     if any(key.upper().startswith("PG") for key in os.environ):
         raise RuntimeError("Remove inherited PG settings before running the fixture")
     bindir = Path(os.environ.get("TANKEI_TEST_PG_BIN", PG_BIN)).resolve(strict=True)
@@ -97,6 +97,8 @@ def cluster():
              "--encoding=UTF8", "--auth=scram-sha-256", "--pwprompt", "--no-sync"],
             env=clean_env() | {"OSTYPE": "msys"}, input=((secret + "\n") * 2).encode(),
             start_new_session=os.name != "nt", stdout=subprocess.DEVNULL,
+            # Interactive operators must not see initdb's internal password prompts.
+            stderr=subprocess.PIPE if quiet else None,
             timeout=45, check=True,
         )
         ctl = [bindir / "pg_ctl", "-D", data, "-w"]

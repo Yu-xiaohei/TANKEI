@@ -63,34 +63,45 @@ def _exchange(provider, role_arn) -> tuple[AliyunSts | None, str]:
     return result, "STS_OK" if result is not None else failure
 
 
-def _check() -> str:
-    if (sys.argv[1:] != ["--check"] or _unsafe_debug()
-            or not all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))):
-        return "STS_SETUP"
-    print("TANKEI | 仅验证阿里云 STS 身份和角色，不发送短信。")
-    print("以下输入均不显示。请逐项粘贴并回车，Ctrl+C 取消。只反馈最后的 STS_ 状态码。")
+def safe_console() -> bool:
+    return not _unsafe_debug() and all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))
+
+
+def read_sms_role(expected_role: str | None = None) -> tuple[AliyunSts | None, str]:
+    """Shared by the two interactive operators only. A successful check never persists its result."""
+    if not safe_console():
+        return None, "STS_SETUP"
     with warnings.catch_warnings():
         # Do not let getpass fall back to echoing input on an unsupported console.
         warnings.simplefilter("error", getpass.GetPassWarning)
         # Ignore horizontal copy padding only, never join lines or rewrite credentials.
         padding = " \t\u00a0\u3000"
         role = getpass.getpass("1/3 完整角色 ARN (acs:ram::...:role/...): ").strip(padding)
-        if sms_role_account(role) is None:
-            print("第 1 项无效。请复制角色详情中的完整角色 ARN，不要填角色名、角色 ID 或用户 ARN。")
-            return "STS_INPUT_ARN"
+        if (sms_role_account(role) is None
+                or (expected_role is not None and role.rsplit("/", 1)[-1] != expected_role)):
+            print("第 1 项无效。请复制专用角色详情中的完整角色 ARN，不要填角色名、角色 ID 或用户 ARN。")
+            return None, "STS_INPUT_ARN"
         key_id = getpass.getpass("2/3 RAM 子用户 AccessKey ID: ").strip(padding)
         if not re.fullmatch(r"[A-Za-z0-9]+", key_id):
             print("第 2 项无效。请只粘贴 RAM 子用户的完整 AccessKey ID，不要带字段名或星号。")
-            return "STS_INPUT_ID"
+            return None, "STS_INPUT_ID"
         secret = getpass.getpass("3/3 RAM 子用户 AccessKey Secret (回车验证): ").strip(padding)
         if not re.fullmatch(r"[!-~]+", secret) or "****" in secret:
             print("第 3 项无效。请使用与上一项配套的原始 AccessKey Secret，不要填遮盖值或登录密码。")
-            return "STS_INPUT_SECRET"
+            return None, "STS_INPUT_SECRET"
     # Empty values would make the SDK look up unrelated environment credentials.
-    # Only the standalone check owns both streams. SDK diagnostics can include request data.
+    # Only a standalone operator owns both streams. SDK diagnostics can include request data.
     with open(os.devnull, "w", encoding="utf-8") as sink, redirect_stdout(sink), redirect_stderr(sink):
         provider = StaticAKCredentialsProvider(access_key_id=key_id, access_key_secret=secret)
-        return _exchange(provider, role)[1]
+        return _exchange(provider, role)
+
+
+def _check() -> str:
+    if sys.argv[1:] != ["--check"] or not safe_console():
+        return "STS_SETUP"
+    print("TANKEI | 仅验证阿里云 STS 身份和角色，不发送短信。")
+    print("以下输入均不显示。请逐项粘贴并回车，Ctrl+C 取消。只反馈最后的 STS_ 状态码。")
+    return read_sms_role()[1]
 
 
 def main() -> int:
