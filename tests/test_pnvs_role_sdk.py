@@ -1,5 +1,7 @@
 """Exercise the optional Alibaba Cloud STS client with synthetic credentials, no network."""
 
+import getpass
+import io
 import json
 import os
 import secrets
@@ -7,7 +9,9 @@ import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
+import requests
 from alibabacloud_credentials.client import Client as Credentials
 from alibabacloud_credentials.provider.static_ak import StaticAKCredentialsProvider
 from alibabacloud_sts20150401.client import Client
@@ -17,17 +21,19 @@ from tankei_core.device_pnvs import AliyunSts
 from test_core_device_pnvs import synthetic_credentials
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import pnvs_role
 from pnvs_role import prepare_sms_role
 
 
 class RoleSdkTest(unittest.TestCase):
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, {"DEBUG": ""}))
+        self.enterContext(patch.dict(os.environ, {"DEBUG": "", "SSLKEYLOGFILE": ""}))
         self.account = "1" + str(secrets.randbelow(10**15)).zfill(15)
         self.role = f"acs:ram::{self.account}:role/tankei.sms-lab"
         self.fields = synthetic_credentials()
         self.provider = StaticAKCredentialsProvider(access_key_id=secrets.token_hex(12),
                                                    access_key_secret=secrets.token_hex(16))
+        self.prepare_request = DaraCore.do_action
         self.transport = self.enterContext(patch.object(DaraCore, "do_action", side_effect=TimeoutError))
         self.status = {"GetCallerIdentity": 200, "AssumeRole": 200}
         self.identity_type = "RAMUser"
@@ -96,3 +102,115 @@ class RoleSdkTest(unittest.TestCase):
         self.assertTrue(any(k.lower() == "authorization" for k in request.headers))
         self.assertIs(options["ignoreSSL"], False)
         self.assertIs(options["retryOptions"].retryable, False)
+
+    def run_check(self, inputs, expected, *, interactive=True, args=("--check",)):
+        with (patch.object(sys, "argv", ["pnvs_role.py", *args]),
+              patch.object(sys, "stdin", io.StringIO()) as stdin,
+              patch.object(sys, "stdout", io.StringIO()) as stdout,
+              patch.object(sys, "stderr", io.StringIO()) as stderr,
+              patch.object(getpass, "getpass", side_effect=inputs) as prompt):
+            for stream in (stdin, stdout, stderr):
+                stream.isatty = lambda: interactive
+            code = pnvs_role.main()
+        self.assertEqual(code == 0, expected == "STS_OK")
+        output = stdout.getvalue()
+        self.assertEqual(output.strip().splitlines()[-1], expected)
+        self.assertEqual(stderr.getvalue(), "")
+        for value in (self.account, self.role, self.provider.access_key_id,
+                      self.provider.access_key_secret, *self.fields.values()):
+            self.assertNotIn(value, output + str(prompt.call_args_list))
+        return prompt.call_count
+
+    def inputs(self):
+        return [self.role, self.provider.access_key_id, self.provider.access_key_secret]
+
+    def test_console_passes_explicit_inputs_and_only_reports_status(self):
+        with (patch.object(Client, "call_api", side_effect=self.respond) as api,
+              patch.object(StaticAKCredentialsProvider, "__init__", autospec=True,
+                           side_effect=StaticAKCredentialsProvider.__init__) as provider):
+            self.assertEqual(self.run_check(self.inputs(), "STS_OK"), 3)
+        self.assertEqual(provider.call_args.kwargs, {"access_key_id": self.provider.access_key_id,
+                                                     "access_key_secret": self.provider.access_key_secret})
+        self.assertEqual([call.args[0].action for call in api.call_args_list],
+                         ["GetCallerIdentity", "AssumeRole"])
+        self.assertEqual(api.call_args.args[1].query["RoleArn"], self.role)
+
+    def test_console_checks_its_launch_context_before_prompting(self):
+        for args in ((), ("--check", "extra")):
+            self.assertEqual(self.run_check([], "STS_SETUP", args=args), 0)
+        self.assertEqual(self.run_check([], "STS_SETUP", interactive=False), 0)
+        for env in ({"DEBUG": "SDK"}, {"SSLKEYLOGFILE": "not-a-log"}):
+            with patch.dict(os.environ, env):
+                self.assertEqual(self.run_check([], "STS_SETUP"), 0)
+        self.transport.assert_not_called()
+
+    def test_console_refuses_empty_fields_and_does_not_fall_back_to_the_environment(self):
+        with patch.object(pnvs_role, "StaticAKCredentialsProvider") as provider:
+            for index in range(3):
+                for bad in ("", "  ", "invalid\nfield"):
+                    data = self.inputs()
+                    data[index] = bad
+                    self.assertEqual(self.run_check(data, "STS_INPUT"), index + 1)
+            self.assertEqual(self.run_check([self.role.replace(":role/", ":user/")], "STS_INPUT"), 1)
+            provider.assert_not_called()
+        self.transport.assert_not_called()
+
+    def test_console_cancellation_and_unsafe_echo_never_send(self):
+        def echo_warning(*args):
+            import warnings
+            warnings.warn("no secure terminal", getpass.GetPassWarning)
+
+        for error in (KeyboardInterrupt(), EOFError()):
+            self.assertEqual(self.run_check([self.role, error], "STS_CANCELLED"), 2)
+        self.assertEqual(self.run_check(echo_warning, "STS_SETUP"), 1)
+        self.transport.assert_not_called()
+
+    def test_console_separates_identity_and_exchange_failure_without_disclosing_errors(self):
+        for identity in ("Account", "AssumedRoleUser"):
+            self.identity_type = identity
+            with patch.object(Client, "call_api", side_effect=self.respond) as api:
+                self.run_check(self.inputs(), "STS_IDENTITY")
+                self.assertEqual(api.call_count, 1)
+        self.identity_type = "RAMUser"
+        self.status["AssumeRole"] = 403
+        with patch.object(Client, "call_api", side_effect=self.respond) as api:
+            self.run_check(self.inputs(), "STS_ROLE")
+            self.assertEqual(api.call_count, 2)
+        self.transport.side_effect = TimeoutError(self.provider.access_key_secret)
+        self.run_check(self.inputs(), "STS_IDENTITY")
+        self.assertEqual(self.transport.call_count, 1)
+
+    def test_console_does_not_print_sdk_diagnostics(self):
+        def noisy(*args):
+            print(self.provider.access_key_id)
+            print(self.provider.access_key_secret, file=sys.stderr)
+            raise RuntimeError(self.provider.access_key_secret)
+
+        with patch.object(Client, "call_api", side_effect=noisy):
+            self.run_check(self.inputs(), "STS_IDENTITY")
+        self.transport.assert_not_called()
+
+    def test_console_accepts_synthetic_https_responses_through_the_sdk(self):
+        def respond(request, **kwargs):
+            if request.headers["x-acs-action"] == "GetCallerIdentity":
+                body = {"IdentityType": "RAMUser", "AccountId": self.account}
+            else:
+                query = parse_qs(urlsplit(request.url).query)
+                arn = self.role + "/" + query["RoleSessionName"][0]
+                body = {"AssumedRoleUser": {"Arn": arn}, "Credentials": self.fields}
+            response = requests.Response()
+            response.status_code = 200
+            response._content = json.dumps(body).encode()
+            response.headers["Content-Type"] = "application/json"
+            return response
+
+        with patch.object(requests.Session, "send", side_effect=respond) as send:
+            self.transport.side_effect = self.prepare_request
+            self.run_check(self.inputs(), "STS_OK")
+        self.assertEqual([call.args[0].headers["x-acs-action"] for call in send.call_args_list],
+                         ["GetCallerIdentity", "AssumeRole"])
+        for call in send.call_args_list:
+            url = urlsplit(call.args[0].url)
+            self.assertEqual((url.scheme, url.netloc), ("https", "sts.cn-hangzhou.aliyuncs.com"))
+            self.assertIs(call.kwargs["verify"], True)
+            self.assertEqual(call.kwargs["timeout"], (5.0, 5.0))

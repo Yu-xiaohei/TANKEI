@@ -170,3 +170,13 @@ Core 每次取用宿主提供的凭据，在扣减发送次数前拒绝过期或
 ```powershell
 uv run --locked --inexact --offline --with alibabacloud-sts20150401==1.2.0 --with alibabacloud-tea-openapi==0.4.10 --with darabonba-core==1.0.11 --with alibabacloud-credentials==1.0.13 python -B -m unittest discover -s ../../tests -p test_pnvs_role_sdk.py -v
 ```
+
+### 本机 STS 验证
+
+`010.24`：仅由本人在可信的 Windows 电脑上运行。先完成上面的离线复测，确保 `uv` 可使用已缓存的依赖。关闭共享、录屏和终端记录，双击 [Check-STS.cmd](../../scripts/Check-STS.cmd)。不要将任何输入写在命令行、环境变量、配置文件、截图或聊天里。
+
+1. 从 RAM 角色详情复制完整角色 ARN（含 `:role/`，不是用户 ARN），在窗口中输入后按回车。
+2. 从安全保管处依次输入该角色信任的 **RAM 子用户** 的 AccessKey ID 和 AccessKey Secret，各按一次回车。不要使用主账号。三项均不回显，缺少材料可按 `Ctrl+C` 取消。
+3. **第三次回车将请求云端 STS。** `--offline` 只限制 `uv` 准备依赖，不限制身份验证联网。先查调用身份，同账号 RAM 用户通过后才尝试换取 15 分钟的受限角色。程序不保存凭据、不启动登录服务、不发送短信。
+
+只反馈最后一行 `STS_` 状态，不转发终端原文。`STS_OK` 仅表示本次身份与角色验证成功，不证明短信可发、送达或收费。`STS_INPUT` 表示输入格式不符，`STS_CANCELLED` 表示已取消，`STS_SETUP` 表示运行条件不符。`STS_IDENTITY` 表示身份查询或同账号检查未通过，`STS_ROLE` 表示角色换取或响应检查未通过；这两种也可能是网络问题，不能仅据此扩大权限。没有状态码时仅反馈“未显示状态码”。

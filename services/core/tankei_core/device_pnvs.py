@@ -26,6 +26,13 @@ _SMS_POLICY = json.dumps({
 }, separators=(",", ":"))
 
 
+def sms_role_account(role_arn: str) -> str | None:
+    if type(role_arn) is not str:
+        return None
+    role = re.fullmatch(r"acs:ram::([0-9]+):role/[a-z0-9.-]{1,64}", role_arn)
+    return role[1] if role else None
+
+
 @dataclass(frozen=True, slots=True, repr=False, kw_only=True)
 class AliyunSts:
     key_id: str
@@ -57,15 +64,13 @@ class AliyunSts:
     def for_sms_role(cls, *, role_arn: str, identify: Callable[[], dict | None],
                      assume: Callable[[dict], dict | None]) -> "AliyunSts | None":
         """Host-side exchange. The same trusted STS client supplies both response bodies."""
-        if type(role_arn) is not str:
-            return None
-        role = re.fullmatch(r"acs:ram::([0-9]+):role/[a-z0-9.-]{1,64}", role_arn)
-        if not role:
+        account = sms_role_account(role_arn)
+        if account is None:
             return None
         try:
             identity = identify()
             if (type(identity) is not dict or identity.get("IdentityType") != "RAMUser"
-                    or identity.get("AccountId") != role[1]):
+                    or identity.get("AccountId") != account):
                 return None
             session = "tankei-pnvs-" + secrets.token_hex(12)
             result = assume({"RoleArn": role_arn, "RoleSessionName": session,
