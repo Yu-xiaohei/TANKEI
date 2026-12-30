@@ -2,6 +2,7 @@
 
 | 项目相对路径 | 类别与用途 | 运行或查看 | 保留条件 |
 |---|---|---|---|
+| `tests/test_core_device_custody.py`、`tests/test_owner_credentials_linux.py` | A-11 双份托管、换钥、恢复、Linux 单元交付与隔离宿主加密 | [托管复测](../services/core/README.md#密钥托管与恢复) | 长期回归；仅合成材料，临时目录 `tmp_a11_custody_*` 和 Linux 用户运行时 `tmp_a11_credentials_*` 由夹具回收 |
 | `tests/test_core_device_owner_store.py`、`.agent-tmp/tmp_a11_custody_*/` | A-11 隔离身份密封、并发写入和异常拒绝；登录与浏览器用例复用同类临时目录 | [进程重启复测](../services/core/README.md#隔离身份重启恢复) | 测试长期保留；仅含合成材料的临时目录随夹具销毁，不保存宿主密钥 |
 | `tests/test_core_device_pnvs.py` | A-11 短信角色、临时凭据时效、签名、限发、异常和浏览器共用的 HTTPS 短信替身 | [Core 隔离复测](../services/core/README.md#阿里云号码认证) | 长期保留；无真实收件人或外部请求，临时库和证书用后清除 |
 | `tests/test_pnvs_role_sdk.py` | A-11 可选 STS 客户端的请求转换、策略、域名、超时、拒绝行为及本机预检的输入、取消和输出隔离 | [SDK 离线复测](../services/core/README.md#短信角色预检) | 与 `scripts/pnvs_role.py` 和 `scripts/Check-STS.cmd` 共同保留；使用合成身份，拦截网络调用 |

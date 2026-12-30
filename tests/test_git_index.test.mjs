@@ -61,6 +61,19 @@ test('隔离身份密封文件在源码目录也不进入索引或历史', t => 
   assert.equal(repo.inspect(update(repo.commit())).status, 1);
 });
 
+test('宿主凭据和恢复核对单不能随源码提交或推送', t => {
+  const repo = fixture(t);
+  const paths = ['tests/tankei-owner-a.key', 'tests/tankei-recovery-b.key',
+    'tests/owner.cred', 'tests/backup.custody'];
+  assert.deepEqual(repo.ignored(paths), paths);
+  for (const path of paths) {
+    repo.stage(path);
+    assert.equal(repo.run().status, 1);
+    assert.equal(repo.inspect(update(repo.commit())).status, 1);
+    repo.unstage(path);
+  }
+});
+
 test('历史检查按所有待推送引用核验，删除工作树中的私有文件不能抹去旧提交', t => {
   const repo = fixture(t);
   repo.stage('README.md');

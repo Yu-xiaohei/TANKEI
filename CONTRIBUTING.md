@@ -64,6 +64,7 @@ APK、截图、私有记录和运行配置留在本地。此授权不含合并�
 | A-11 回环测试 | PyPI `websockets` 17.4（BSD-3-Clause，开发依赖）及本机 OpenSSL 3 CLI（Apache-2.0） | 仅测试客户端、Uvicorn Sans-I/O 和临时证书；版本固定在 [Core 锁文件](services/core/uv.lock)，不随 APK 分发。更换前复测 TLS、断流与拒绝路径 |
 | A-11 隔离本人验证及邀请 | PyPI `argon2-cffi` 25.1.0、`PyOTP` 2.12.5（MIT）、`Segno` 1.6.6（BSD-3-Clause） | 验证密码、动态码、服务端生成 QR。锁定所有传递依赖，实验夹具不外发短信、不打包服务环境。更新时复测验证码时效、权限、会话、QR 跨语言互读 |
 | A-11 隔离身份托管 | [PyPI cryptography 51.0.1](https://pypi.org/project/cryptography/51.0.1/)（Apache-2.0 或 BSD-3-Clause） | 使用 Fernet 对合成登记材料做认证加密，不自行实现密码算法。版本及散列见 [Core 锁文件](services/core/uv.lock)，不随 APK 分发；升级前复测旧记录兼容、异常拒绝和跨进程登录。未提供独立密钥时不启用托管 |
+| A-11 Linux 凭据交付复测 | 本机 systemd 259.5-0ubuntu3.4（LGPL-2.1+）、bubblewrap 0.11.1（LGPL-2.0+） | [独立测试](tests/test_owner_credentials_linux.py)使用临时用户单元和断网的临时文件系统。按本机软件包版权文件登记，不安装或随产品分发。更换环境须重验目录权限、凭据名称和宿主绑定 |
 | A-11 短信请求离线对照 | [阿里云 Python OpenAPI SDK](https://pypi.org/project/alibabacloud-tea-openapi/0.4.10/) `alibabacloud-tea-openapi` 0.4.10（Apache-2.0） | 仅隔离环境核对合成请求签名；[回归测试](tests/test_core_device_pnvs.py)保留固定样例的输出摘要，不引入运行依赖或分发 SDK。协议或签名字段变化时重新对照 |
 | A-11 被控端二维码 | Maven Central `com.google.zxing:core:3.6.0`（Apache-2.0） | 依赖仅负责二维码识别与合成图测试。仅 Lab 通过系统 Camera2 取景。保留 [来源](apps/controlled/src/main/assets/licenses/ZXing.txt) 和 [许可](apps/controlled/src/main/assets/licenses/Apache-2.0.txt)。升级或改用其他阅读器时重测格式、异常图、双端码一致性和安装兼容性 |
 | PostgreSQL 16.16 隔离测试工具 | 可使用自备 PostgreSQL 16；本机取自 npm `@embedded-postgres/windows-x64` 16.16.0-beta.19（打包项目 MIT，数据库及所含库各自许可） | 只在本机使用，核对 SHA-512，不运行安装脚本，不随仓库发布；版本变化另验 |

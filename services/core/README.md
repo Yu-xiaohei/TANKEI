@@ -155,6 +155,18 @@ uv run --no-env-file --locked --inexact --offline python -B -m unittest discover
 
 **边界。** 宿主和目录的权限隔离是前提，Windows ACL 需由宿主保证。测试结束销毁目录、密钥与数据库。密封文件即使换目录也不得提交。正式密钥来源、轮换和吊销、备份、整机重启和遗失验证器后的独立恢复未验收；不要在此夹具中使用真实材料。
 
+## 密钥托管与恢复
+
+`010.32` 增加[宿主交付](tankei_core/device_owner_keys.py)、[双份托管与换代](tankei_core/device_owner_custody.py)。只供隔离宿主显式调用；普通服务和登录试验仍不启用，未增加网络接口或迁移。参见[正式方案候选和恢复手册](../../docs/plans/2026-12-30-owner-custody.md)及[验证记录](../../docs/quality/a-11-pairing.md#01032-密钥托管与恢复)。恢复服务不等于登录成功，也不等于从旧数据库恢复业务。
+
+在 `services/core/` 使用上面的隔离环境和 PostgreSQL 16。用例自行创建临时密钥、模拟收件箱与空库，禁止传入真实密钥。
+
+```powershell
+uv run --locked --offline --inexact --no-env-file python -B -m unittest discover -s ../../tests -p test_core_device_custody.py -v
+```
+
+在 Linux 仓库根目录以有 systemd 用户会话的普通用户单独执行 `python3 -IB tests/test_owner_credentials_linux.py -v`。依赖本机 systemd、`systemd-creds` 和 `bwrap`。用 `LoadCredential=` 在临时用户单元校验只读交付；宿主加密另在两个断网的临时文件系统中验证，只有 `/usr` 只读共享。没有现成环境则不运行这项、登记未测，不能拿模拟调用代替。不会安装常驻服务或把测试凭据用于实际登录。
+
 ## 本人验证与浏览器联测
 
 仅 [create_console](tankei_core/device_console.py) 挂载浏览器入口。`create_app`、静态站和离线 Alpha 不加载此入口。实验密码、签发材料、短信收件箱与验证器种子由隔离测试在内存创建；校验算法实际执行，不使用真实账号或外部短信服务。单一签发身份与设备所有者关联，不接受客户端选择身份。登录有效期由数据库决定，Web 72 小时、App 15 天；查询和心跳不续期。主动重验密码并成功返回才换发，旧会话同时失效。密码入口、验证尝试、主动续期分别限次；五分钟窗口、三次上限及 TOTP 上一时段容差仅为本机参数。没有生产密钥托管、正式登录凭据、应急 PIN 或跨服务冻结入口。

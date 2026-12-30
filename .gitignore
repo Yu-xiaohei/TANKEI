@@ -92,6 +92,8 @@
 *.local.*
 *.key
 *.sealed
+*.cred
+*.custody
 *.pem
 *.p12
 *.pfx

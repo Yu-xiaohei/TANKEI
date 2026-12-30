@@ -1,6 +1,7 @@
 """Single-write encrypted custody for an explicitly provisioned, private lab directory."""
 
 import base64
+import hashlib
 import json
 import os
 import stat
@@ -12,16 +13,16 @@ from cryptography.fernet import Fernet, InvalidToken
 from .device_owner_setup import OwnerMaterial
 
 _LIMIT = 2048
-_FORMAT = "tankei-owner-v1"
 
 
 class OwnerStore:
     """The trusted host supplies a separate key. There is no default directory or key."""
 
-    def __init__(self, directory: Path, key: bytes):
+    def __init__(self, directory: Path, key: bytes, *, recovery: bool = False):
         if (type(key) is not bytes or len(key) != 32 or not isinstance(directory, Path) or not directory.is_absolute()
-                or not directory.is_dir() or directory.resolve() != directory):
+                or not directory.is_dir() or directory.resolve() != directory or type(recovery) is not bool):
             raise ValueError("invalid owner store")
+        self._format = "tankei-owner-recovery-v1" if recovery else "tankei-owner-v1"
         self._directory = directory
         self._root = directory.lstat()
         if not self._same_directory():
@@ -39,7 +40,7 @@ class OwnerStore:
     def retain(self, record: OwnerMaterial) -> bool:
         if type(record) is not OwnerMaterial or not record.valid() or not self._same_directory():
             return False
-        body = [_FORMAT, record.owner_id.hex, record.authority, record.password_hash, record.seed]
+        body = [self._format, record.owner_id.hex, record.authority, record.password_hash, record.seed]
         token = self._cipher.encrypt(json.dumps(body, separators=(",", ":")).encode("ascii"))
         if len(token) > _LIMIT:
             return False
@@ -61,6 +62,11 @@ class OwnerStore:
         return self.load(record.owner_id) == record
 
     def load(self, owner_id: UUID) -> OwnerMaterial | None:
+        snapshot = self.inspect(owner_id)
+        return snapshot[0] if snapshot else None
+
+    def inspect(self, owner_id: UUID) -> tuple[OwnerMaterial, str] | None:
+        """Identify the exact authenticated bytes, never a separately reopened path."""
         if type(owner_id) is not UUID or not owner_id.int or not self._same_directory():
             return None
         path = self._directory / (owner_id.hex + ".sealed")
@@ -79,11 +85,11 @@ class OwnerStore:
             fields = json.loads(self._cipher.decrypt(token))
         except (OSError, ValueError, InvalidToken):
             return None
-        if (type(fields) is not list or len(fields) != 5 or fields[:2] != [_FORMAT, owner_id.hex]
+        if (type(fields) is not list or len(fields) != 5 or fields[:2] != [self._format, owner_id.hex]
                 or not all(type(value) is str for value in fields[2:])):
             return None
         record = OwnerMaterial(owner_id, *fields[2:])
-        return record if record.valid() else None
+        return (record, hashlib.sha256(token).hexdigest()) if record.valid() else None
 
 
 def _private_file(path, flags):

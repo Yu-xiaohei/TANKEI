@@ -49,7 +49,7 @@ function checkExclusions() {
   const probes = ['private/contacts/example.xlsx','docs/architecture/local.md','docs/log.md',
     '.codex-attachments/example.txt','archive/preview-20261217/README.md','tools/tag-map/index.html',
     'outputs/open-source-docs/templates.md','docs/work/reference.local.md','contracts/.env','tests/fixture.key',
-    'tests/owner.sealed',
+    'tests/owner.sealed','tests/owner.cred','tests/backup.custody',
     'apps/controller/local.properties','apps/controller/build/example.xml','apps/controller/.gradle/cache',
     'apps/controlled/local.properties','apps/controlled/build/example.xml','apps/controlled/.gradle/cache',
     'apps/controlled/src/main/assets/pairing.json','tools/site/build.mjs',
