@@ -21,7 +21,7 @@ TANKEI（碳壳）是供本人自用的多端个人助理系统。目标是从 M
 | 了解首版范围和实际交付 | [阶段与风险](docs/development/scope.md) · [版本日志](docs/版本日志.md) |
 | 第一次运行 | [快速开始](docs/development/quickstart.md) · [工程自检记录](docs/quality/preparation.md) |
 | 复现 A-03 至 A-11 本地验证 | [本地测试手册](services/core/README.md) · [验证记录](docs/README.md) · [人工合测](docs/quality/README.md#人工合测) |
-| 查看 A-11 隔离开发结果 | [离线配对演练](apps/web/alpha/pairing.html) · [验证器自检](services/core/README.md#本机验证器自检) · [浏览器联测](services/core/README.md#本人验证与浏览器联测) · [被控端配对和急停](apps/controlled/README.md) · [复测记录](docs/quality/a-11-pairing.md) |
+| 查看 A-11 隔离开发结果 | [离线配对演练](apps/web/alpha/pairing.html) · [验证器自检](services/core/README.md#本机验证器自检) · [三重登录联测](services/core/README.md#本机三重登录联测) · [浏览器联测](services/core/README.md#本人验证与浏览器联测) · [被控端配对和急停](apps/controlled/README.md) · [复测记录](docs/quality/a-11-pairing.md) |
 | 体验 A-02 离线设备状态 | [Web 体验页](apps/web/alpha/status.html) · [主控构建](apps/controller/README.md) · [功能说明](docs/features/device-status/README.md) · [两端自测](docs/quality/a-02-status.md) |
 | 查看 A-01 设计基线 | [Web 验收页](apps/web/alpha/baseline.html) · [设计基线](docs/design/README.md) · [两端实测](docs/quality/a-01-theme.md) |
 | 查看 A-01 样式参考 | [APP 与 Web 预览（未定稿）](apps/web/alpha/theme.html) · [调整记录](docs/features/theme/README.md) |

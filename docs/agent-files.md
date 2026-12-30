@@ -5,6 +5,7 @@
 | `tests/test_core_device_pnvs.py` | A-11 短信角色、临时凭据时效、签名、限发、异常和浏览器共用的 HTTPS 短信替身 | [Core 隔离复测](../services/core/README.md#阿里云号码认证) | 长期保留；无真实收件人或外部请求，临时库和证书用后清除 |
 | `tests/test_pnvs_role_sdk.py` | A-11 可选 STS 客户端的请求转换、策略、域名、超时、拒绝行为及本机预检的输入、取消和输出隔离 | [SDK 离线复测](../services/core/README.md#短信角色预检) | 与 `scripts/pnvs_role.py` 和 `scripts/Check-STS.cmd` 共同保留；使用合成身份，拦截网络调用 |
 | `tests/test_pnvs_trial.py`、`.agent-tmp/tmp_pnvs_trial_*/` | A-11 发送前核对、确认、中断与重开；每个用例单独的合成配置和占用记录 | [单次短信联测](../services/core/README.md#单次短信联测)中的离线命令，临时目录使用与入口一致的固定文件名 | 测试长期保留，临时目录用后清除；不接触实际联测配置或记录 |
+| `tests/test_pnvs_login.py` | A-11 独立许可、临时登记、单次模拟短信、会话核对与注销，复用上一行的合成配置夹具 | [三重登录离线复测](../services/core/README.md#本机三重登录联测) | 与 `scripts/Trial-Login.cmd`、`scripts/pnvs_login.py` 共同保留；临时库、证书和配置用后清除，不保留码或截图 |
 | `tests/test_device_authenticator.py`、`tests/test_device_authenticator_qr.java` | A-11 独立验证器的临时条目、二维码互读、口令校验、过期与取消 | [本机验证器自检](../services/core/README.md#本机验证器自检) | 与 `scripts/Check-TOTP.cmd`、`scripts/authenticator_trial.py` 共同保留；不保存二维码或动态码 |
 | `tests/test_device_lab_build.test.mjs` | A-11 实验包联网、相机权限、独立包名与配对输入隐私 | `node --test tests/test_device_lab_build.test.mjs` | 与被控端构建配置共同保留 |
 | `tests/test_device_lab_emulator.py`、`apps/controlled/src/androidTestLab/java/com/yunobase/tankei/controlled/test_device_https.java`、同目录 `test_device_https_endpoint.java` | A-11 专用模拟器配对表单、拒绝相机与预览、管理页联测、进程间恢复、停止与撤销 | [模拟器与管理页联测](../apps/controlled/README.md#模拟器与管理页联测) | 仪器测试长期保留；只在专用模拟器运行，合成密钥与记录用后清除 |

@@ -1,6 +1,7 @@
 """Out-of-band first owner for a disposable Core. No endpoint, persisted factors or SMS grant."""
 
 import hmac
+import math
 import secrets
 from dataclasses import dataclass, field
 from threading import Lock
@@ -36,6 +37,14 @@ class OwnerSetup:
         self._pending = (PasswordHasher().hash(password), pyotp.TOTP(pyotp.random_base32()))
         self._label = "Setup-" + secrets.token_hex(3).upper()
         self._deadline = monotonic() + 300
+
+    @property
+    def label(self) -> str:
+        return self._label
+
+    def seconds_left(self) -> int:
+        with self._lock:
+            return max(0, math.ceil(self._deadline - monotonic())) if self._pending is not None else 0
 
     def uri(self) -> str | None:
         with self._lock:

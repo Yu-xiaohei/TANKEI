@@ -8,6 +8,7 @@ import re
 import secrets
 import sys
 import warnings
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -37,28 +38,43 @@ def _amount(text):
     return value if 0 < value <= Decimal("0.10") else None
 
 
-def _limits():
-    path = LOCAL / "a11-pnvs.json"
+def _policy(name):
+    path = LOCAL / name
     if not path.is_file() or path.resolve() != path or path.stat().st_size > 512:
         return None
-    fields = decode_frame(path.read_bytes())
-    if (set(fields) != {"role", "limit_cny"}
+    return decode_frame(path.read_bytes())
+
+
+def _limits():
+    fields = _policy("a11-pnvs.json")
+    if (not fields or set(fields) != {"role", "limit_cny"}
             or type(fields["role"]) is not str or not re.fullmatch(r"[A-Za-z0-9.-]{1,64}", fields["role"])):
         return None
     limit = _amount(fields["limit_cny"])
     return (fields["role"], limit) if limit else None
 
 
-def claim_once() -> bool:
+def _claim(name) -> bool:
     """An exclusive, durable local claim survives loss of the disposable login database."""
+    if LOCAL.resolve(strict=True) != LOCAL:
+        return False
     try:
-        with (LOCAL / "a11-pnvs.used").open("xb") as marker:
+        with (LOCAL / name).open("xb") as marker:
             marker.write(b"reserved\n")
             marker.flush()
             os.fsync(marker.fileno())
         return True
     except FileExistsError:
         return False
+
+
+def claim_once() -> bool:
+    return _claim("a11-pnvs.used")
+
+
+def safe_environment():
+    return (safe_console() and "TANKEI_TEST_PG_BIN" not in os.environ
+            and not any(key.upper().startswith(("PG", "DATABASE_URL")) for key in os.environ))
 
 
 def _begin(route, password_hash, password, db, config):
@@ -78,17 +94,17 @@ def _begin(route, password_hash, password, db, config):
     return login.begin("web", password) is not None
 
 
-def _trial():
-    if (sys.argv[1:] != ["--trial"] or not safe_console() or "TANKEI_TEST_PG_BIN" in os.environ
-            or any(key.upper().startswith(("PG", "DATABASE_URL")) for key in os.environ)):
-        return "SMS_SETUP"
-    if (LOCAL / "a11-pnvs.used").exists():
-        return "SMS_LOCKED"
-    limits = _limits()
-    if not limits:
-        return "SMS_SETUP"
-    role, limit = limits
-    print("TANKEI | 仅测试本人登录短信，不登录、不收取验证码。输入均隐藏，确认前可按 Ctrl+C 取消。")
+@dataclass(frozen=True, slots=True, repr=False)
+class TrialInputs:
+    sign: str
+    template: str
+    cost: Decimal
+    phone: str
+    password: str
+    repeat: str
+
+
+def read_inputs(limit) -> TrialInputs | str:
     print("请先确认号码认证的赠送签名、登录模板 100001（变量 code、min）和实际计费。")
     print(f"只限本人号码，最多一次，费用上限 {limit} 元。不确定请退出，不要使用控制台快速测试。")
     read = getpass.getpass
@@ -105,20 +121,47 @@ def _trial():
     if not re.fullmatch(r"1[3-9][0-9]{9}", phone) or phone != read("请再输入本人手机号: ").strip():
         return "SMS_PHONE"
     password = read("新设本轮临时口令（至少 12 个字符，不要复用任何已有密码）: ")
-    if not 12 <= len(password.strip()) <= 128 or not password.isprintable():
+    if len(password.strip()) < 12 or len(password) > 128 or not password.isprintable():
         return "SMS_PASSWORD"
     again = read("再输入一次本轮临时口令: ")
     if not hmac.compare_digest(password.encode(), again.encode()):
         return "SMS_PASSWORD"
-    password_hash = PasswordHasher().hash(password)
-    del password
+    return TrialInputs(sign, template, cost, phone, password, again)
+
+
+INPUT_HINTS = {
+    "SMS_SIGN": "请核对赠送签名的名称，不要带方括号。",
+    "SMS_TEMPLATE": "请核对登录模板 100001 的编号和变量。",
+    "SMS_COST": "费用格式不符或超过上限，已停止。请核对计费，不要下调估价。",
+    "SMS_PHONE": "手机号格式不符或两次输入不一致。",
+    "SMS_PASSWORD": "本轮临时口令需 12 至 128 个有效字符，两次输入须一致。",
+}
+
+
+def _trial():
+    if sys.argv[1:] != ["--trial"] or not safe_environment():
+        return "SMS_SETUP"
+    if (LOCAL / "a11-pnvs.used").exists():
+        return "SMS_LOCKED"
+    limits = _limits()
+    if not limits:
+        return "SMS_SETUP"
+    role, limit = limits
+    print("TANKEI | 仅测试本人登录短信，不登录、不收取验证码。输入均隐藏，确认前可按 Ctrl+C 取消。")
+    inputs = read_inputs(limit)
+    if isinstance(inputs, str):
+        return inputs
+    password_hash = PasswordHasher().hash(inputs.password)
+    again = inputs.repeat
+    phone, sign, template, cost = inputs.phone, inputs.sign, inputs.template, inputs.cost
+    del inputs
     print("下一步仅换取临时身份。与 STS 预检相同，第三项回车后联网，不保存凭据。")
     sts, status = read_sms_role(role)
     if sts is None:
         return status
     route = PnvsSms(phone=phone, sign_name=sign, template_code=template, credentials=lambda: sts)
     print(f"本人号码一条登录短信，你填写的费用上限为 {cost} 元。确认后即使超时也不再发。")
-    if read("确认实发请输入大写 SEND 后回车；其他输入取消: ") != "SEND":
+    if getpass.getpass("确认实发请输入大写 SEND 后回车；其他输入取消: ") != "SEND":
         return "SMS_CANCELLED"
 
     def ready():
@@ -149,12 +192,7 @@ def main() -> int:
         status = "SMS_UNKNOWN" if (LOCAL / "a11-pnvs.used").exists() else "SMS_CANCELLED"
     except Exception:
         status = "SMS_UNKNOWN" if (LOCAL / "a11-pnvs.used").exists() else "SMS_SETUP"
-    hints = {
-        "SMS_SIGN": "请核对赠送签名的名称，不要带方括号。",
-        "SMS_TEMPLATE": "请核对登录模板 100001 的编号和变量。",
-        "SMS_COST": "费用格式不符或超过上限，已停止。请核对计费，不要下调估价。",
-        "SMS_PHONE": "手机号格式不符或两次输入不一致。",
-        "SMS_PASSWORD": "本轮临时口令需 12 至 128 个有效字符，两次输入须一致。",
+    hints = INPUT_HINTS | {
         "SMS_CANCELLED": "已取消，未申请短信许可。",
         "SMS_SETUP": "联测环境或临时身份未就绪，已停止。",
     }

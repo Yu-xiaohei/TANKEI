@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import pnvs_trial as trial
 
 
-class SmsTrialTest(unittest.TestCase):
+class TrialFixture(unittest.TestCase):
     def setUp(self):
         base = ROOT / ".agent-tmp"
         base.mkdir(exist_ok=True)
@@ -57,7 +57,7 @@ class SmsTrialTest(unittest.TestCase):
         return [self.sign, "100001", "0.06", self.phone, self.phone, self.password,
                 self.password, self.role, self.key_id, self.secret, "SEND"]
 
-    def invoke(self, values, expected, *, interactive=True, args=("--trial",), hint=None):
+    def invoke(self, values, expected, *, interactive=True, args=("--trial",), hint=None, main=trial.main):
         with (patch.object(sys, "argv", ["pnvs_trial.py", *args]),
               patch.object(sys, "stdin", io.StringIO()) as stdin,
               patch.object(sys, "stdout", io.StringIO()) as stdout,
@@ -65,11 +65,11 @@ class SmsTrialTest(unittest.TestCase):
               patch.object(getpass, "getpass", side_effect=values) as prompt):
             for stream in (stdin, stdout, stderr):
                 stream.isatty = lambda: interactive
-            code = trial.main()
+            code = main()
         self.assertEqual(stdout.getvalue().strip().splitlines()[-1], expected)
         if hint:
             self.assertIn(hint, stdout.getvalue())
-        self.assertEqual(code == 0, expected == "SMS_ACCEPTED")
+        self.assertEqual(code == 0, expected in ("SMS_ACCEPTED", "LOGIN_OK"))
         self.assertEqual(stderr.getvalue(), "")
         visible = stdout.getvalue() + str(prompt.call_args_list)
         for value in (self.role, self.account, self.phone, self.sign, self.password,
@@ -77,6 +77,8 @@ class SmsTrialTest(unittest.TestCase):
             self.assertNotIn(value, visible)
         return prompt.call_count
 
+
+class SmsTrialTest(TrialFixture):
     def test_noninteractive_debug_or_unexpected_invocation_never_prompts(self):
         self.assertEqual(self.invoke([], "SMS_SETUP", interactive=False), 0)
         self.assertEqual(self.invoke([], "SMS_SETUP", args=()), 0)

@@ -20,7 +20,7 @@ MODULE_VERSIONS = {
     "device_pnvs_schema": "v0.1.0.0-alpha010.21.1230",
     "device_pnvs": "v0.1.0.0-alpha010.27.1230",
     "device_login": "v0.1.0.0-alpha010.28.1230",
-    "device_owner_setup": "v0.1.0.0-alpha010.29.1230",
+    "device_owner_setup": "v0.1.0.0-alpha010.30.1230",
     "muse_resume": "v0.1.0.0-alpha011.1.1226",
 }
 VERSION = MODULE_VERSIONS["muse_resume"]

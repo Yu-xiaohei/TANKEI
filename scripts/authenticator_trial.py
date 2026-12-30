@@ -17,7 +17,16 @@ if __name__ == "__main__":
 from tankei_core.device_login import authenticator_step
 
 
+def qr_image(uri, scale):
+    if not uri:
+        return None
+    qr = segno.make_qr(uri, error="m")
+    return qr.png_data_uri(scale=scale, border=4).split(",", 1)[1]
+
+
 class Trial:
+    title = "验证器自检"
+
     def __init__(self):
         self.label = "Test-" + secrets.token_hex(3).upper()
         self._otp = pyotp.TOTP(pyotp.random_base32())
@@ -36,11 +45,7 @@ class Trial:
         return None
 
     def image(self, scale=5):
-        uri = self.uri()
-        if not uri:
-            return None
-        qr = segno.make_qr(uri, error="m")
-        return qr.png_data_uri(scale=scale, border=4).split(",", 1)[1]
+        return qr_image(self.uri(), scale)
 
     def submit(self, code):
         if self._otp is None:
@@ -70,7 +75,7 @@ class CheckWindow:
         self.check = check
         self.status = "TOTP_CANCELLED"
         self._timer_id = None
-        root.title("TANKEI Lab · 验证器自检")
+        root.title(f"TANKEI Lab · {check.title}")
         root.resizable(False, False)
         root.configure(bg="#f5f5f5")
         root.protocol("WM_DELETE_WINDOW", self.cancel)
