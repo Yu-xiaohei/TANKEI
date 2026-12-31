@@ -167,7 +167,7 @@ uv run --locked --offline --inexact --no-env-file python -B -m unittest discover
 
 在 Linux 仓库根目录以有 systemd 用户会话的普通用户单独执行 `python3 -IB tests/test_owner_credentials_linux.py -v`。依赖本机 systemd、`systemd-creds` 和 `bwrap`。用 `LoadCredential=` 在临时用户单元校验只读交付；宿主加密另在两个断网的临时文件系统中验证，只有 `/usr` 只读共享。没有现成环境则不运行这项、登记未测，不能拿模拟调用代替。不会安装常驻服务或把测试凭据用于实际登录。
 
-`010.33` 另测[系统单元只读交付](../../docs/quality/a-11-pairing.md#01033-系统单元交付)：在同一 Linux 环境、仓库根目录运行 `python3 -IB tests/test_owner_system_unit_linux.py -v`。要求用户运行时目录支持 POSIX ACL。用合成材料、真实只读挂载和内核 ACL，模拟 `root` 属主字段，不请求管理员权限。实际系统管理器加密交付另测。
+`010.33` 另测[系统单元只读交付](../../docs/quality/a-11-pairing.md#01033-系统单元交付)：在同一 Linux 环境、仓库根目录运行 `python3 -IB tests/test_owner_system_unit_linux.py -v`。要求用户运行时目录支持 POSIX ACL。用合成材料、真实只读挂载和内核 ACL，模拟 `root` 属主字段，不请求管理员权限。[服务器权限复测](../../docs/quality/a-11-pairing.md#服务器权限复测)另用 6 个真实临时单元验证读取边界，仅用非密钥标记。实际系统管理器加密交付另测。
 
 `open_host_owner` 与 `load_owner_keys` 的可选关键字 `system_unit` 只接受可信启动配置指定的系统服务名。指定时严格核对单一运行槽的路径、只读挂载、属主和完整 ACL；不允许维护密钥或自动回退。未指定时仍要求目录和文件归进程有效用户且权限分别为 `0500`、`0400`。见[两种只读布局](../../docs/plans/2026-12-30-owner-custody.md#两种只读布局)。
 
