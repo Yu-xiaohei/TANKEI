@@ -67,6 +67,7 @@ class StartupTest(unittest.TestCase):
         env = sample_config() | {
             "TANKEI_ENV": "production",
             "TANKEI_DB_NAME": "tankei",
+            "TANKEI_DB_PORT": "5432",
         }
         config = Config.read(env, migration=False)
         self.assertEqual(config.database, "tankei")

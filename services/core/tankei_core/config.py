@@ -38,7 +38,9 @@ class Config:
             raise ConfigError
         port = env.get("TANKEI_DB_PORT", "")
         password = env.get("TANKEI_DB_PASSWORD", "")
-        if not (len(port) == 5 and port.isascii() and port.isdigit()
-                and 49152 <= int(port) <= 65535 and password.strip()):
+        valid_port = (port.isascii() and port.isdigit()
+                      and ((environment == "test" and len(port) == 5 and 49152 <= int(port) <= 65535)
+                           or (environment == "production" and port == "5432")))
+        if not (valid_port and password.strip()):
             raise ConfigError
         return cls(int(port), role, password, database)
