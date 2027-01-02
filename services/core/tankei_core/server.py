@@ -1,3 +1,5 @@
+import json
+import re
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 
@@ -36,8 +38,48 @@ async def respond(request, operation, config, *args):
     return JSONResponse(data, status_code=status, headers={"Cache-Control": "no-store"})
 
 
+_BEARER = re.compile(r"Bearer ([A-Za-z0-9_-]{43})")
+
+
+def _login_response(status, body):
+    return JSONResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+def _login_request(login, action, headers, raw):
+    try:
+        data = json.loads(raw.decode("utf-8")) if raw else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return 400, {"state": "invalid"}
+    if type(data) is not dict or any(type(key) is not str for key in data):
+        return 400, {"state": "invalid"}
+    authorization = headers.getlist("authorization")
+    token = None
+    if len(authorization) == 1:
+        match = _BEARER.fullmatch(authorization[0])
+        token = match.group(1) if match else None
+    if action == "begin" and set(data) == {"password"} and token is None:
+        ticket = login.begin("web", data["password"])
+        return (202, {"state": "challenge", "challenge": ticket.key,
+                      "expires_at": ticket.expires_at.isoformat()}) if ticket else (403, {"state": "denied"})
+    if action == "finish" and set(data) == {"challenge", "sms", "totp"} and token is None:
+        ticket = login.finish(data["challenge"], data["sms"], data["totp"], client="web")
+        return (200, {"state": "signed_in", "session": ticket.key,
+                      "expires_at": ticket.expires_at.isoformat()}) if ticket else (403, {"state": "denied"})
+    if action == "reenter" and set(data) == {"password"} and token is not None:
+        ticket = login.reenter(token, "web", data["password"])
+        return (200, {"state": "signed_in", "session": ticket.key,
+                      "expires_at": ticket.expires_at.isoformat()}) if ticket else (403, {"state": "denied"})
+    if action == "status" and not data and token is not None:
+        result = login.status(token, "web")
+        return (200, result) if result else (403, {"state": "denied"})
+    if action == "logout" and not data and token is not None:
+        return (200, {"state": "signed_out"}) if login.logout(token) else (403, {"state": "denied"})
+    return 400, {"state": "invalid"}
+
+
 def create_app(config: Config, *,
-               device_transport_factory: Callable[[], DeviceTransport] | None = None) -> FastAPI:
+               device_transport_factory: Callable[[], DeviceTransport] | None = None,
+               login=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app):
         await run_in_threadpool(recovery.recover, config)
@@ -46,6 +88,15 @@ def create_app(config: Config, *,
     app = FastAPI(title="TANKEI Core", version=VERSION, openapi_url=None, lifespan=lifespan)
     if device_transport_factory is not None:
         register_device_routes(app, device_transport_factory)
+
+    if login is not None:
+        @app.post("/v1/login/{action}")
+        async def authenticate(request: Request, action: str):
+            if request.scope["query_string"]:
+                return _login_response(400, {"state": "invalid"})
+            return _login_response(*_login_request(
+                login, action, request.headers, await read_json(request)
+            ))
 
     @app.post("/v1/tasks")
     async def accept(request: Request):
