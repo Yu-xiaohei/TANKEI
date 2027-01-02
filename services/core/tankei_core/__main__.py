@@ -3,7 +3,7 @@ import os
 import sys
 
 from . import VERSION
-from .config import DATABASE, Config, ConfigError
+from .config import PRODUCTION_DATABASE, TEST_DATABASE, Config, ConfigError
 from .database import MIGRATIONS, DatabaseError, check_ready, migrate
 
 
@@ -17,7 +17,8 @@ def main():
         "--target", type=int, choices=range(1, len(MIGRATIONS) + 1), default=len(MIGRATIONS))
     commands.add_parser("downgrade").add_argument(
         "--target", type=int, choices=range(len(MIGRATIONS)), required=True)
-    commands.add_parser("rebuild").add_argument("--confirm", required=True, choices=[DATABASE])
+    commands.add_parser("rebuild").add_argument(
+        "--confirm", required=True, choices=[TEST_DATABASE, PRODUCTION_DATABASE])
     args = parser.parse_args()
     try:
         config = Config.read(os.environ, migration=args.command not in ("serve", "check"))

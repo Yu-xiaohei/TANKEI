@@ -50,7 +50,7 @@ class StartupTest(unittest.TestCase):
         from tankei_core.config import Config, ConfigError
 
         for key, value in (
-            ("TANKEI_ENV", "production"), ("TANKEI_DB_NAME", "postgres"),
+            ("TANKEI_ENV", "staging"), ("TANKEI_DB_NAME", "postgres"),
             ("TANKEI_DB_NAME", "tankei_test_other"), ("TANKEI_DB_HOST", "localhost"),
             ("TANKEI_DB_PORT", "5432"), ("TANKEI_DB_PORT", "50000,50001"),
             ("TANKEI_DB_PORT", "65536"), ("TANKEI_DB_PASSWORD", " "),
@@ -60,6 +60,16 @@ class StartupTest(unittest.TestCase):
         ):
             with self.subTest(key=key), self.assertRaises(ConfigError):
                 Config.read(sample_config() | {key: value}, migration=False)
+
+    def test_production_selects_dedicated_database(self):
+        from tankei_core.config import Config
+
+        env = sample_config() | {
+            "TANKEI_ENV": "production",
+            "TANKEI_DB_NAME": "tankei",
+        }
+        config = Config.read(env, migration=False)
+        self.assertEqual(config.database, "tankei")
 
     def test_role_separation_and_secret_redaction(self):
         from tankei_core.config import Config, ConfigError

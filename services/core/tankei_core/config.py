@@ -2,7 +2,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 HOST = "127.0.0.1"
-DATABASE = "tankei_test"
+TEST_DATABASE = "tankei_test"
+PRODUCTION_DATABASE = "tankei"
+DATABASE = TEST_DATABASE
 APP = "tankei_app"
 MIGRATOR = "tankei_migrator"
 
@@ -16,13 +18,18 @@ class Config:
     port: int
     user: str
     password: str = field(repr=False)
+    database: str = DATABASE
 
     @classmethod
     def read(cls, env: Mapping[str, str], *, migration: bool) -> "Config":
         role = MIGRATOR if migration else APP
+        environment = env.get("TANKEI_ENV")
+        if environment not in ("test", "production"):
+            raise ConfigError
+        database = TEST_DATABASE if environment == "test" else PRODUCTION_DATABASE
         required = {
-            "TANKEI_ENV": "test", "TANKEI_DB_HOST": HOST,
-            "TANKEI_DB_NAME": DATABASE, "TANKEI_DB_USER": role,
+            "TANKEI_ENV": environment, "TANKEI_DB_HOST": HOST,
+            "TANKEI_DB_NAME": database, "TANKEI_DB_USER": role,
         }
         # libpq can otherwise inherit a service definition or a different hostaddr.
         if any(k.upper().startswith(("PG", "DATABASE_URL")) for k in env):
@@ -34,4 +41,4 @@ class Config:
         if not (len(port) == 5 and port.isascii() and port.isdigit()
                 and 49152 <= int(port) <= 65535 and password.strip()):
             raise ConfigError
-        return cls(int(port), role, password)
+        return cls(int(port), role, password, database)

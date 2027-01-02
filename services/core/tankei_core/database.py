@@ -7,7 +7,7 @@ from psycopg import sql
 
 from . import (budget_schema, device_claim_schema, device_login_schema, device_pnvs_schema,
                device_resume_schema, device_schema, device_stop_schema, permission_schema, recovery_schema)
-from .config import APP, DATABASE, HOST, MIGRATOR, Config
+from .config import APP, HOST, MIGRATOR, TEST_DATABASE, Config
 
 
 class DatabaseError(RuntimeError):
@@ -106,7 +106,7 @@ def _transaction(config: Config, *, migration: bool, write=False):
         raise DatabaseError
     try:
         with psycopg.connect(
-            dbname=DATABASE, host=HOST, hostaddr=HOST, port=config.port, user=role,
+            dbname=config.database, host=HOST, hostaddr=HOST, port=config.port, user=role,
             password=config.password, require_auth="scram-sha-256", connect_timeout=3,
             options="-c search_path=pg_catalog -c statement_timeout=5000 -c lock_timeout=2500",
         ) as conn:
@@ -125,7 +125,8 @@ def _transaction(config: Config, *, migration: bool, write=False):
                        has_schema_privilege('tankei', 'CREATE')
                 FROM pg_roles r WHERE rolname = current_user
             """).fetchone()
-            expected = (DATABASE, DATABASE, HOST, config.port, role, role, True, migration)
+            expected_cluster = config.database if config.database == TEST_DATABASE else identity[1]
+            expected = (config.database, expected_cluster, HOST, config.port, role, role, True, migration)
             if identity != expected or conn.info.server_version // 10000 != 16:
                 raise DatabaseError
             yield conn
